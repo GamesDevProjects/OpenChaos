@@ -1,0 +1,109 @@
+[English](README.md) | [Русский](README.ru.md)
+
+# OpenChaos (форк GamesDevProjects)
+
+<div align="center">
+  <img src="./openchaos_logo_animated.gif" alt="OpenChaos - Urban Chaos Modernization">
+</div>
+
+Неофициальная модернизация Urban Chaos (1999, Mucky Foot Productions). Это форк проекта [UltimaBeaR/OpenChaos](https://github.com/UltimaBeaR/OpenChaos) (на базе версии 1.0.2), построенный поверх [открытых исходников оригинала](https://github.com/dizzy2003/MuckyFoot-UrbanChaos).
+
+Форк развивается проектом GamesDevProjects вместе с [AIDE](https://get-aide.org). Готовые сборки выкладываются под **Windows x64**; версии для macOS (Apple Silicon) и Linux (Steam Deck) можно собрать из исходников.
+
+## Как запустить
+
+1. Нужна своя легальная копия Urban Chaos (Steam, GOG или диск / образ диска). Файлы самой игры в репозиторий и релизы не входят. Подойдёт любая языковая версия.
+2. Скачайте свежий архив `OpenChaos-v<версия>-windows-x64.zip` из раздела [Releases](https://github.com/GamesDevProjects/OpenChaos/releases/latest).
+3. Распакуйте **всё содержимое** архива (`OpenChaos.exe`, `OpenChaos-readme.txt` и папку `mission/`) в папку с установленной Urban Chaos.
+4. Запустите `OpenChaos.exe`.
+
+Полезные ключи запуска:
+
+```text
+OpenChaos.exe --windowed --width 1280 --height 720
+OpenChaos.exe --extra-mission hidden_missions:jung3
+```
+
+## Что добавлено и исправлено в нашем форке
+
+В сборку входит вся база OpenChaos 1.0.2 (64-битный OpenGL-рендер, разблокированный FPS, любое разрешение экрана, современное управление, геймпады Xbox и DualSense, новый звук и видео), а поверх неё на ветке `gamesdev/build` сделаны наши доработки:
+
+- **Extra Missions и пользовательские кампании:** новый пункт **Extra Mission** в главном меню. В комплекте уже идёт набор из всех 63 скрытых, вырезанных, демо и тестовых `.ucm`-карт, оставшихся в файлах оригинальной игры (`mission/hidden_missions/pack.json`). Есть автоматический разбор метаданных `.ucm`, прогрессия миссий по полю `parent`, изолированные сохранения, автоматический подбор текстурных клампов и простой формат `pack.json` для создания своих кампаний. Описание формата: [docs/topics/extra_missions.md](docs/topics/extra_missions.md).
+- **Сохранения внутри миссий:** быстрое сохранение и загрузка прямо из меню паузы, с отдельными слотами под каждый уровень и каждый пак миссий. Подробнее: [docs/topics/in_mission_saves.md](docs/topics/in_mission_saves.md).
+- **Поддержка модов локализации:** переключение перевода в `Options -> Options -> Language` без замены файлов игры, со своими шрифтами, озвучкой и аудиодорожками роликов. Как сделать мод локализации: [docs/topics/localization_mods.md](docs/topics/localization_mods.md).
+- **Восстановленные катсцены и диалоги кампании:** починены сломанные и обрывающиеся сцены, которые не работали целиком даже в релизной игре 1999 года (`police1`: спор свидетелей и реплика Дикса, `police2`: финал на крыше и реплики в парке, `police4`: спор и драка на баскетбольной площадке, `factory1`: интро и убегающий коп, `mission2`: реплика при 99% преступности, `Gangorder2`: сдача крысы и концовка), плюс фикс обрыва озвучки ожидающими диалогами (`police3`).
+- **Классическая рукопашка 1999 года:** убраны рандомные срывы комбо (`combo_gate`), рандом на бросок из захвата, кулдауны захвата/ареста/блока, лимит удержания блока в 1 секунду и блокировка шага во время удара. Возвращён оригинальный детерминированный тайминг комбо (`COMBO_ACCURACY = 300` мс, проверено по релизному `fallen.exe` из GOG). При этом сохранены багфикс зацикливания 3-го пинка (`KICK_COMBO3`), авто-выбор цели по камере, мягкие захваты и добивание лежачих, боевая камера и отдача геймпадов.
+- **Визуальные и UI-исправления:** возвращено разнообразие моделей уличных пешеходов, падающие снежинки повёрнуты к камере, исправлены переполнения текста.
+
+## Связанные проекты и ресурсы
+
+- **Интерактивные карты всех 33 миссий кампании:** [get-aide.org/public/urban-chaos-maps](https://get-aide.org/public/urban-chaos-maps/) (персонажи, реплики, оружие, машины, спрятанные значки и брифинги)
+- **Русская локализация (полный перевод текста + озвучка 1500+ реплик):** [GamesDevProjects/UrbanChaos-Russian](https://github.com/GamesDevProjects/UrbanChaos-Russian) (версия 18+ без цензуры доступна на Boosty)
+- **YouTube:** [youtube.com/@ggamesdev](https://www.youtube.com/@ggamesdev)
+- **VK:** [vk.com/gamesdev_ab](https://vk.com/gamesdev_ab)
+- **Boosty:** [boosty.to/gamesdev](https://boosty.to/gamesdev) (весь код и сборки бесплатны для всех, без платного раннего доступа)
+- **AIDE:** [get-aide.org](https://get-aide.org)
+
+## Справочная документация
+
+- **Изменения геймплея:** [GAMEPLAY_CHANGES.md](GAMEPLAY_CHANGES.md)
+- **Технические изменения:** [TECHNICAL_CHANGES.md](TECHNICAL_CHANGES.md)
+- **Файл настроек (OpenChaos.config.json):** [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md)
+- **Флаги компиляции:** [FEATURE_FLAGS.md](FEATURE_FLAGS.md)
+
+## Моды и совместимость
+
+- **Моды ресурсов:** моды для оригинальной игры, меняющие только файлы данных, в целом должны работать.
+- **Моды `.exe` / `.dll`:** патчи для `fallen.exe` и сторонние `.dll` не применяются, потому что OpenChaos запускает собственный исполняемый файл. Лишние `.dll` от старых модов лучше убрать из папки игры.
+- **Старые локализации:** переводы, подключаемые через ключ `language=` в `config.ini`, продолжают работать наравне с новой системой модов локализации.
+
+## Баги и разработка
+
+Об ошибках в этой сборке пишите в [GitHub Issues](https://github.com/GamesDevProjects/OpenChaos/issues).
+
+### Ветки репозитория
+
+- `gamesdev/build` (основная): рабочая ветка интеграции форка и источник релизов.
+- `main`: чистое зеркало `UltimaBeaR/OpenChaos` (`upstream/main`).
+
+### Сборка из исходников
+
+- **Новая версия (Windows, macOS, Linux):** [`new_game/SETUP.md`](new_game/SETUP.md)
+- **Исходники оригинала 1999 года (справочно):** [`original_game/SETUP.md`](original_game/SETUP.md)
+
+### Структура репозитория
+
+```text
+new_game/                 модернизированный движок и игровая логика
+original_game/            оригинальный код 1999 года (только для сверки)
+libDualsense/             библиотека поддержки DualSense
+docs/topics/              технические гайды (extra missions, saves, localization, форматы)
+release/                  скрипты и ресурсы сборки релизов
+make/                     вспомогательные модули Makefile
+tools/                    утилиты разработки
+legal/                    правовая информация и лицензии
+```
+
+## Правовая информация
+
+> **Urban Chaos** является товарным знаком [My Little Planet Ltd](https://store.steampowered.com/app/243060/Urban_Chaos/).
+> Оригинальная игра (c) 1999 Mucky Foot Productions Ltd.
+
+Это неофициальный некоммерческий фанатский проект. Авторы не претендуют на права, товарный знак или оригинальные ресурсы Urban Chaos.
+
+- **Исходный код:** [лицензия MIT](LICENSE) (на основе [открытого релиза](https://github.com/dizzy2003/MuckyFoot-UrbanChaos) Майка Дискетта), распространяется только на код.
+- **Игровые ресурсы:** собственность правообладателя, в состав проекта не входят. Нужна своя [легальная копия](https://store.steampowered.com/app/243060/Urban_Chaos/).
+
+Подробности: [`legal/`](legal/).
+
+## Авторы и благодарности
+
+Форк опирается на работу:
+
+| Проект / Автор | Вклад |
+|---|---|
+| **UltimaBeaR** ([UltimaBeaR/OpenChaos](https://github.com/UltimaBeaR/OpenChaos)) | База модернизации OpenChaos (64-bit OpenGL, SDL3, OpenAL, FFmpeg, разблокированный FPS, современное управление, DualSense, порты на macOS/Linux) |
+| **Mike Diskett** ([dizzy2003/MuckyFoot-UrbanChaos](https://github.com/dizzy2003/MuckyFoot-UrbanChaos)) | Исходный код оригинальной Urban Chaos под лицензией MIT (2017) |
+| **Kai Stüdemann** ([kstuedem/MuckyFoot-UrbanChaos](https://github.com/kstuedem/MuckyFoot-UrbanChaos)) | Поддержка VS2017, SDL2/OpenAL, удаление D3D/DirectSound/DirectPlay, правки рендера |
+| **Jordan Davidson** ([jordandavidson/MuckyFoot-UrbanChaos](https://github.com/jordandavidson/MuckyFoot-UrbanChaos)) | Интеграция vcpkg, поддержка VS2019 |
+| **PieroZ** ([PieroZ/MuckyFoot-UrbanChaos](https://github.com/PieroZ/MuckyFoot-UrbanChaos)) | Исправления рендера, работа с редактором, моды, утилиты |

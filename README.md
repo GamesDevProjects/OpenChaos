@@ -1,115 +1,109 @@
-# OpenChaos — Urban Chaos Modernization
+[English](README.md) | [Русский](README.ru.md)
+
+# OpenChaos (GamesDevProjects Fork)
 
 <div align="center">
   <img src="./openchaos_logo_animated.gif" alt="OpenChaos - Urban Chaos Modernization">
 </div>
 
-Unofficial modernization of Urban Chaos (1999, MuckyFoot Productions) — developed using AI on top of the
-[original source code](https://github.com/dizzy2003/MuckyFoot-UrbanChaos).
+Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions), forked from [UltimaBeaR/OpenChaos](https://github.com/UltimaBeaR/OpenChaos) (v1.0.2 base) on top of the [original MIT source release](https://github.com/dizzy2003/MuckyFoot-UrbanChaos).
+
+This fork is actively developed by GamesDevProjects with [AIDE](https://get-aide.org). Prebuilt binaries are provided for **Windows x64**; macOS (Apple Silicon) and Linux (Steam Deck) can be built from source.
 
 ## How to play
 
-1. Get a legal copy of Urban Chaos in any form (Steam, GOG, or a disc / disc image). OpenChaos needs the original game's files to run and will not work without an installed copy. Any localization/language version of the game works.
-2. Go to [Releases](https://github.com/UltimaBeaR/OpenChaos/releases), open the **Assets** section of the latest release, and download the archive for your platform (for Windows it's `OpenChaos-v<version>-windows-x64.zip`)
-3. Extract the archive. On Windows: copy `OpenChaos.exe` into your Urban Chaos game folder and run it. For other platforms and full details, see `OpenChaos-readme.txt` inside the downloaded archive
+1. Get a legal copy of Urban Chaos in any form (Steam, GOG, or a disc / disc image). Game assets are not included; any language version of the game works.
+2. Download the latest `OpenChaos-v<version>-windows-x64.zip` from [Releases](https://github.com/GamesDevProjects/OpenChaos/releases/latest).
+3. Extract **all contents** of the archive (`OpenChaos.exe`, `OpenChaos-readme.txt`, and the `mission/` folder) into your Urban Chaos game folder.
+4. Run `OpenChaos.exe`.
 
-## How OpenChaos differs from the Urban Chaos PC release
+Useful command-line flags:
 
-OpenChaos is the same Urban Chaos — not a remake or a reimagining, but literally the same game. The changes here aren't meant to alter the experience; they're quality-of-life improvements that make it run and play well on modern systems: no slowdowns, glitches or crashes, proper screen resolutions, comfortable modern controls, and so on.
-
-OpenChaos is fully playable from start to finish. It runs on three platforms — Windows, macOS (Apple Silicon) and Linux (Steam Deck) — with good performance, has no critical bugs, supports gamepads (Xbox and DualSense), and works at any screen resolution. The controls have been fully reworked and are now much more convenient.
-
-### Gameplay changes
-
-The game stays faithful to the original while improving and adjusting a lot of things — reworked controls and camera, combat and vehicle tweaks, and more. Full list: [GAMEPLAY_CHANGES.md](GAMEPLAY_CHANGES.md).
-
-### Technical changes
-
-The engine was heavily modernized under the hood — new OpenGL renderer, 64-bit, cross-platform support, unlocked frame rate, new audio and video backends, and much more. Full list: [TECHNICAL_CHANGES.md](TECHNICAL_CHANGES.md).
-
-## Config file
-
-OpenChaos uses its own JSON config file (replacing the original `config.ini`, except for the language option, which still stays in `config.ini`). Everything adjustable in the in-game options menu is saved there, and the file also exposes extra settings that aren't in the menu. See [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md) for the file location and a full list of keys.
-
-## Mods and localizations
-
-**Localizations.** Any localization of the game works, including unofficial fan translations. The current language is selected the same way as in the original — via the `language` key in the `[Game]` section of `config.ini`.
-
-**Localization mods.** OpenChaos can also load a translation without replacing any game file: a folder with a text table keyed by the English text, plus an optional font for non-Latin scripts and optional voice files, chosen in the Options menu. This is an experimental feature, off by default and enabled at build time. How to make one: [docs/topics/localization_mods.md](docs/topics/localization_mods.md).
-
-**Mods.** Mods for the original game that only change game resources (game data) should work. Mods that replace or patch the game's `.exe` or `.dll` files will not work — OpenChaos is its own executable and does not run the original exe or its DLLs. If you previously installed mods into the game folder, it's best to remove those mods' `.dll` files from the folder before running OpenChaos, although most likely there won't be any problems even if you leave them in place.
-
-## Repository
-
-This repository contains two versions of the game:
-
-- **New game** — the modernized version under active development (`new_game/`).
-- **Original game** — the original 1999 source code by Mike Diskett, updated by community contributors
-  to build and run on modern Windows (SDL2/OpenAL audio, VS2017+ support, vcpkg integration, rendering fixes).
-  Kept as a read-only reference — used to verify correct behavior when modernizing.
-  Upstream source: https://github.com/dizzy2003/MuckyFoot-UrbanChaos
-
-Game resource files (textures, levels, sounds, etc.) are **not included** in this repository — they are copyrighted by the publisher and not covered by the project's MIT license. Both versions require a legal copy of the game to provide them.
-
-### Structure
-
-```
-original_game/                — original source code (read-only reference)
-original_game_resources/      — game resource files (not committed, see Setup below)
-new_game/                     — modernized game (work in progress)
-libDualsense/                 — OpenChaos-owned standalone DualSense support library (used by new_game)
-tracker/                      — task tracker: plans, backlogs, open and closed tasks
-docs/topics/                  — reference notes (debug keys, DualSense, resource formats, …)
-archive/                      — history of the 1.0 development (stage plans, devlogs, old issue lists)
-release/                      — release packaging (scripts, per-platform assets)
-make/                         — Makefile modules (platform detection, configure)
-tools/                        — development utilities
-legal/                        — rights history, attribution, legal details
+```text
+OpenChaos.exe --windowed --width 1280 --height 720
+OpenChaos.exe --extra-mission hidden_missions:jung3
 ```
 
-## Development
+## What this fork adds and fixes
 
-Work is tracked in [`tracker/`](tracker/): open plans are listed in [`tracker/plans.md`](tracker/plans.md), all open tasks (bugs, features, ideas) in [`tracker/active/tasks/_index.md`](tracker/active/tasks/_index.md). Planned improvements and ideas there are not commitments and may change.
+Everything from upstream OpenChaos 1.0.2 is included (64-bit OpenGL renderer, unlocked framerate, any resolution, modern controls, Xbox and DualSense support, audio/video modernization), plus our additions and fixes on branch `gamesdev/build`:
 
-The history of the development up to 1.0 (stage plans, devlogs, the old issue lists) is kept in [`archive/`](archive/).
+- **Extra Missions and Custom Campaign Packs:** a new **Extra Mission** selector in the main menu, bundled with all 63 cut, demo, and prototype `.ucm` levels from the retail game data (`mission/hidden_missions/pack.json`). Includes automatic `.ucm` metadata inspection, `parent`-based progression, isolated saves and quick saves, automatic texture clump fallback, and a simple `pack.json` format for building custom campaigns. Guide: [docs/topics/extra_missions.md](docs/topics/extra_missions.md).
+- **In-Mission Quick Save and Load:** save and load inside any mission from the pause menu, with separate slots per level and per campaign pack. Details: [docs/topics/in_mission_saves.md](docs/topics/in_mission_saves.md).
+- **Localization Mod Support:** switch translations directly in `Options -> Options -> Language` without replacing any original files, with custom font and voice/video overlay support. How to make a localization mod: [docs/topics/localization_mods.md](docs/topics/localization_mods.md).
+- **Restored Campaign Cutscenes and Dialogues:** fixed broken and cut-off campaign scenes that never played properly even in retail (`police1` witness argument and Deeks opener, `police2` rooftop ending and park lines, `police4` basketball argument and post-argument fight, `factory1` intro and fleeing cop, `mission2` 99% crime fail line, `Gangorder2` rat surrender and ending dialogue), plus a fix for waiting conversations cutting off playing voice lines (`police3`).
+- **Vanilla 1999 Melee Combat Restored:** reverted upstream OpenChaos's probabilistic combo hit chances (`combo_gate`), grapple throw RNG, melee/arrest/block cooldowns, 1-second block hold cap, and attack-step lock back to original retail 1999 behavior (`COMBO_ACCURACY = 300` ms, verified against retail GOG `fallen.exe`). Keeps upstream's `KICK_COMBO3` loop bugfix, camera-relative targeting, forgiving front grapples and downed stomps, combat camera, and gamepad haptics.
+- **Visual and UI Fixes:** restored street pedestrian model variety, camera-facing falling snowflakes, and text overflow fixes.
 
-### Issues and bugs
+## Related projects and community
 
-A large number of bugs have been fixed — both the original game's retail and pre-release bugs, and many new bugs introduced during the modernization itself. The current state is still not perfect and some bugs remain, but they are not critical.
+- **Interactive Mission Maps (all 33 campaign missions):** [get-aide.org/public/urban-chaos-maps](https://get-aide.org/public/urban-chaos-maps/) (characters, dialogue lines, weapons, vehicles, hidden badges, and briefings)
+- **Russian Localization Mod (full translation + 1500+ voiced lines):** [GamesDevProjects/UrbanChaos-Russian](https://github.com/GamesDevProjects/UrbanChaos-Russian)
+- **YouTube:** [youtube.com/@ggamesdev](https://www.youtube.com/@ggamesdev)
+- **VK:** [vk.com/gamesdev_ab](https://vk.com/gamesdev_ab)
+- **Boosty:** [boosty.to/gamesdev](https://boosty.to/gamesdev) (all code and game builds are free for everyone; no paid early access)
+- **AIDE:** [get-aide.org](https://get-aide.org)
 
-Known bugs are tasks in the [tracker](tracker/active/tasks/_index.md). If you run into a bug, please report it on [GitHub Issues](https://github.com/UltimaBeaR/OpenChaos/issues).
+## Reference documentation
 
-### Setup (for development)
+- **Gameplay changes:** [GAMEPLAY_CHANGES.md](GAMEPLAY_CHANGES.md)
+- **Technical changes:** [TECHNICAL_CHANGES.md](TECHNICAL_CHANGES.md)
+- **Config file keys and location:** [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md)
+- **Compile-time feature flags:** [FEATURE_FLAGS.md](FEATURE_FLAGS.md)
 
-- **New game** — prerequisites, build, run: [`new_game/SETUP.md`](new_game/SETUP.md)
-- **Original game** — prerequisites, build, run: [`original_game/SETUP.md`](original_game/SETUP.md)
+## Mods and compatibility
+
+- **Asset mods:** mods for the original game that only change game data should work.
+- **Executable / DLL mods:** mods that patch `fallen.exe` or inject `.dll` files do not apply, because OpenChaos runs its own executable. Removing leftover mod `.dll` files from the game folder is recommended.
+- **Legacy localizations:** original and fan localizations selected via `language=` in `config.ini` continue to work alongside the new localization mod system.
+
+## Bugs and development
+
+Report bugs for this fork on [GitHub Issues](https://github.com/GamesDevProjects/OpenChaos/issues).
+
+### Branches
+
+- `gamesdev/build` (default): main integration branch of this fork and source of releases.
+- `main`: clean mirror of `UltimaBeaR/OpenChaos` (`upstream/main`).
+
+### Build from source
+
+- **New game (Windows, macOS, Linux):** [`new_game/SETUP.md`](new_game/SETUP.md)
+- **Original 1999 reference source:** [`original_game/SETUP.md`](original_game/SETUP.md)
+
+### Repository layout
+
+```text
+new_game/                 modernized game engine and gameplay code
+original_game/            original 1999 source code (read-only reference)
+libDualsense/             standalone DualSense support library
+docs/topics/              technical guides (extra missions, saves, localization, formats)
+release/                  release packaging assets and scripts
+make/                     Makefile build helpers
+tools/                    development utilities
+legal/                    rights history and attribution
+```
 
 ## Legal
 
-> **Urban Chaos™** is a trademark of [My Little Planet Ltd](https://store.steampowered.com/app/243060/Urban_Chaos/).
-> Original game © 1999 Mucky Foot Productions Ltd.
+> **Urban Chaos** is a trademark of [My Little Planet Ltd](https://store.steampowered.com/app/243060/Urban_Chaos/).
+> Original game (c) 1999 Mucky Foot Productions Ltd.
 
-This is an unofficial, non-commercial, fan-made project.
-The author does not claim any ownership of the Urban Chaos IP, trademark, or original game assets.
+This is an unofficial, non-commercial fan project. No ownership is claimed over the Urban Chaos IP, trademark, or original game assets.
 
-- **Source code:** [MIT license](LICENSE) (based on the [original release](https://github.com/dizzy2003/MuckyFoot-UrbanChaos) by Mike Diskett) — covers code only
-- **Game assets:** property of the rights holder — **not included**, bring your own from a [legal copy](https://store.steampowered.com/app/243060/Urban_Chaos/)
-- **Custom content** (new maps, HD models, mods): original work by project contributors
+- **Source code:** [MIT license](LICENSE) (based on the [original release](https://github.com/dizzy2003/MuckyFoot-UrbanChaos) by Mike Diskett), code only.
+- **Game assets:** property of the rights holder, not included. Bring your own [legal copy](https://store.steampowered.com/app/243060/Urban_Chaos/).
 
 See [`legal/`](legal/) for full rights history and details.
 
 ## Credits
 
-This project is based on the following fork chain:
+This fork builds on the work of:
 
-| Fork                                                                                                                | Contribution                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Mike Diskett** ([dizzy2003/MuckyFoot-UrbanChaos](https://github.com/dizzy2003/MuckyFoot-UrbanChaos))              | Original Urban Chaos source code, MIT release (2017)                                                                                             |
-| **Kai Stüdemann** ([kstuedem/MuckyFoot-UrbanChaos](https://github.com/kstuedem/MuckyFoot-UrbanChaos))               | VS2017 support, SDL2/OpenAL audio, removed legacy D3D/DirectSound/DirectPlay, rendering fixes, inline assembly removal                           |
-| **Jordan Davidson** ([jordandavidson/MuckyFoot-UrbanChaos](https://github.com/jordandavidson/MuckyFoot-UrbanChaos)) | vcpkg integration, VS2019 support                                                                                                                |
-| **PieroZ** ([PieroZ/MuckyFoot-UrbanChaos](https://github.com/PieroZ/MuckyFoot-UrbanChaos))                          | Rendering fixes, editor work, mods, utilities. OpenChaos is technically forked from this repo; work used as reference for fixes and improvements |
-
-## Language
-
-This README and public-facing documentation are in English.
-In-depth project documentation (planning, knowledge base, dev notes) is written in Russian — this is the developer's native language, chosen for convenience during solo development. If the project gains active community contributors, all internal documentation can be translated to English — this would be easy to do.
+| Project / Author | Contribution |
+|---|---|
+| **UltimaBeaR** ([UltimaBeaR/OpenChaos](https://github.com/UltimaBeaR/OpenChaos)) | OpenChaos modernization base (64-bit OpenGL, SDL3, OpenAL, FFmpeg, unlocked FPS, modern controls, DualSense, macOS/Linux ports) |
+| **Mike Diskett** ([dizzy2003/MuckyFoot-UrbanChaos](https://github.com/dizzy2003/MuckyFoot-UrbanChaos)) | Original Urban Chaos source code, MIT release (2017) |
+| **Kai Stüdemann** ([kstuedem/MuckyFoot-UrbanChaos](https://github.com/kstuedem/MuckyFoot-UrbanChaos)) | VS2017 support, SDL2/OpenAL audio, removed legacy D3D/DirectSound/DirectPlay, rendering fixes, inline assembly removal |
+| **Jordan Davidson** ([jordandavidson/MuckyFoot-UrbanChaos](https://github.com/jordandavidson/MuckyFoot-UrbanChaos)) | vcpkg integration, VS2019 support |
+| **PieroZ** ([PieroZ/MuckyFoot-UrbanChaos](https://github.com/PieroZ/MuckyFoot-UrbanChaos)) | Rendering fixes, editor work, mods, utilities |
