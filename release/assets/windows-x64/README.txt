@@ -14,6 +14,10 @@ It adds features we develop for OpenChaos:
 - localization mod support (Options > Language; no translation is included)
 - varied looks for street pedestrians
 - camera-facing falling snowflakes and conversation voice cutoff fixes
+- restored broken/cut-off campaign cutscenes and dialogue chains (police1
+  witness argument and Deeks opener, police2 rooftop ending and park lines,
+  police4 basketball argument and fight, factory1 intro and fleeing cop,
+  mission2 99% crime fail line, Gangorder2 rat-surrender and ending dialogue)
 - CLI flags: --windowed, --fullscreen, --width <W>, --height <H>,
   --extra-mission <pack_id>:<mission_id>
 
