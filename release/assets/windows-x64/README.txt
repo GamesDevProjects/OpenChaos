@@ -6,10 +6,16 @@ https://github.com/UltimaBeaR/OpenChaos
 
 This is the GamesDevProjects build of OpenChaos:
 https://github.com/GamesDevProjects/OpenChaos
-It adds features we develop for OpenChaos and offer upstream:
+It adds features we develop for OpenChaos:
+- Extra Mission & custom campaign pack selector (main menu), bundled with all
+  63 hidden/cut retail levels, automatic .ucm metadata inspection, parent-based
+  progression, isolated saves/quicksaves, and pack-local asset/voice overlays
 - in-mission quick save and load (pause menu)
 - localization mod support (Options > Language; no translation is included)
 - varied looks for street pedestrians
+- camera-facing falling snowflakes and conversation voice cutoff fixes
+- CLI flags: --windowed, --fullscreen, --width <W>, --height <H>,
+  --extra-mission <pack_id>:<mission_id>
 
 How to run
 ----------

@@ -1,0 +1,521 @@
+{
+  "schema_version": 1,
+  "id": "hidden_missions",
+  "title": "Hidden & Cut Missions",
+  "author": "Mucky Foot / OpenChaos",
+  "description": "All 63 non-campaign levels shipped on the retail Urban Chaos disc: voiced cut missions, cut missions, early campaign drafts, demos/promos, test prototypes, and broken stubs (clearly marked).",
+  "order": 10,
+  "save_progress": false,
+  "carry_stats": false,
+  "missions": [
+    {
+      "id": "freecd1",
+      "parent": -1,
+      "file": "levels/FreeCD1.ucm",
+      "title": "Urban Chaos Demo",
+      "category": "Voiced Cut",
+      "briefing": "Eidos Interactive and Muckyfoot Productions are proud to present you with this entirely exclusive sub-level from their new game 'Urban Chaos'. In the full game, expect to see:\n-Over 30 huge missions set in various districts of Union city\n-Detailed hand to hand combat with multiple adversaries\n-Fully interactive city environments featuring a huge variety of characters, vehicles and architecture.\n-Realistic environmental effects\n-And much much more....\n\nThe Wildcats have suddenly appeared over on the East Side and have attacked a construction site. All the workmen have been driven out or are cornered. Get over there ASAP and sort this shit out, Stern!\n\n- Disable all Wildcat targets\n- See that the Workmen are unharmed.",
+      "notes": "Exclusive Free CD demo level with all 14 voice files. Playable via demo1.sty; disabled (district -1) in full-game scripts."
+    },
+    {
+      "id": "jung3",
+      "parent": -1,
+      "file": "levels/jung3.ucm",
+      "title": "Late Launch",
+      "category": "Voiced Cut",
+      "briefing": "According to Gordansky's intel., this is the last launch site. It seems we got here before they expected - they ain't even finished building it yet. Seems most of the workers here are experts - given to Bane by his mysterious benefactors - so don't think you have to treat them any better than scum. At this stage Stern, we ain't got no more strategies - we're fighting for the very survival of our city! From here on in, forget about being a cop - just STOP THOSE WILDCATS!\n\n-Eliminate ALL workers.",
+      "briefing_voice": "talk2/ROPERM22.wav",
+      "notes": "Complete cut mission on El Cosso Island with all 17 voice files and Roper briefing audio. Listed in non-English scripts with district -1 and missing parent 36."
+    },
+    {
+      "id": "baalrog1",
+      "parent": -1,
+      "file": "levels/BAALROG1.ucm",
+      "title": "Three Baalrogs (BAALROG1)",
+      "category": "Cut Mission",
+      "notes": "Cut city-wide boss mission: three Baalrogs loose in Union City with a 20-civilian death limit (shipped Baalrog3 has only one).",
+      "has_balrog": true
+    },
+    {
+      "id": "gang_order3",
+      "parent": -1,
+      "file": "levels/Gang order3.ucm",
+      "title": "Gang Order 3 (Mako)",
+      "category": "Cut Mission",
+      "notes": "Cut third Mako hitman mission (v10): rob a courier for secret files and escape to the van."
+    },
+    {
+      "id": "train1",
+      "parent": -1,
+      "file": "levels/train1.ucm",
+      "title": "Combined Training (train1)",
+      "category": "Cut Mission",
+      "notes": "Original unified training complex (shooting range, driving school, combat arena) before it was split into FTutor1, Assault1, and testdrive1a."
+    },
+    {
+      "id": "fight3",
+      "parent": -1,
+      "file": "levels/fight3.ucm",
+      "title": "Combat Arena 3 (fight3)",
+      "category": "Cut Mission",
+      "notes": "Cut third combat arena wave challenge ('5 NEW TARGETS : TIME EXTENDED!') after shipped fight1 and fight2."
+    },
+    {
+      "id": "carbomb2",
+      "parent": -1,
+      "file": "levels/carbomb2.ucm",
+      "title": "Auto-Destruct Variant (carbomb2)",
+      "category": "Cut Mission",
+      "notes": "Two-bomb variant of Auto-Destruct (carbomb1) with a second car bomb planted outside Harbours."
+    },
+    {
+      "id": "getaway1",
+      "parent": -1,
+      "file": "levels/Getaway1.ucm",
+      "title": "Mr X Getaway (Getaway1)",
+      "category": "Cut Mission",
+      "notes": "Cut car-chase epilogue to Transmit1: intercept 'Mr X' (Bane's early placeholder name) fleeing the TV station."
+    },
+    {
+      "id": "takeover1",
+      "parent": -1,
+      "file": "levels/Takeover1.ucm",
+      "title": "Bank Takeover (Takeover1)",
+      "category": "Cut Mission",
+      "notes": "Cut hostage-rescue mission where 'Mr X' and his gang overrun the banking sector; contains programmer easter-egg lines. No win trigger."
+    },
+    {
+      "id": "police5",
+      "parent": -1,
+      "file": "levels/police5.ucm",
+      "title": "Bombed Station Patrol (police5)",
+      "category": "Cut Mission",
+      "notes": "Cut fifth police patrol mission: interview citizens on the street to find out who bombed the police station. No win trigger."
+    },
+    {
+      "id": "army1",
+      "parent": -1,
+      "file": "levels/army1.ucm",
+      "title": "Army Base Sabotage (army1)",
+      "category": "Cut Mission",
+      "notes": "Cut mission on an unused military base map: sabotage the radar tower at a 'nuke proof' army base."
+    },
+    {
+      "id": "subdock1",
+      "parent": -1,
+      "file": "levels/subdock1.ucm",
+      "title": "Submarine Dock (subdock1)",
+      "category": "Cut Mission",
+      "notes": "Cut dock infiltration mission on a unique map: terminate the dock operator and extract by chopper."
+    },
+    {
+      "id": "backalley1",
+      "parent": -1,
+      "file": "levels/backalley1.ucm",
+      "title": "Back Alley Raid (backalley1)",
+      "category": "Cut Mission",
+      "notes": "Cut downtown gang-outpost sweep on a unique map: eliminate all gang members (single objective line)."
+    },
+    {
+      "id": "acarry",
+      "parent": -1,
+      "file": "levels/Acarry.ucm",
+      "title": "Cop Killers Draft (Acarry)",
+      "category": "Early Draft",
+      "notes": "Draft of AWOL1 (Johnson and Beck rescue) with 21 shared messages and harsher, reworded gang taunts."
+    },
+    {
+      "id": "gang_order1",
+      "parent": -1,
+      "file": "levels/Gang order1.ucm",
+      "title": "Assassin Draft (Gang order1)",
+      "category": "Early Draft",
+      "notes": "Nearly final draft of Gangorder1 (Mako, filename with space) with unsoftened gang dialogue."
+    },
+    {
+      "id": "memtex",
+      "parent": -1,
+      "file": "levels/memtex.ucm",
+      "title": "Semtex Draft (memtex)",
+      "category": "Early Draft",
+      "notes": "Late draft of Semtex (45 of 46 messages identical) referencing unshipped voice sample IDs."
+    },
+    {
+      "id": "wstoresd",
+      "parent": -1,
+      "file": "levels/wstoresD.ucm",
+      "title": "Arms Breaker Rev D (wstoresD)",
+      "category": "Early Draft",
+      "notes": "Revision D variant of Arms Breaker (wstores1, 26 of 49 messages shared); English source of wstores1D."
+    },
+    {
+      "id": "wstores1d",
+      "parent": -1,
+      "file": "levels/wstores1D.ucm",
+      "title": "Arms Breaker German (wstores1D)",
+      "category": "Early Draft",
+      "notes": "German-language copy of wstoresD accidentally shipped inside the English game data."
+    },
+    {
+      "id": "wstores11",
+      "parent": -1,
+      "file": "levels/wstores11.ucm",
+      "title": "Arms Breaker Early (wstores11)",
+      "category": "Early Draft",
+      "notes": "Early draft of Arms Breaker with harsher Gordansky dialogue; references unshipped citizen file wstores111.txt."
+    },
+    {
+      "id": "snow2_test",
+      "parent": -1,
+      "file": "levels/snow2_test.ucm",
+      "title": "Target UC Test (snow2_test)",
+      "category": "Early Draft",
+      "notes": "Test build of Target UC (snow2) with an alternate warhead layout (14 of 20 messages shared)."
+    },
+    {
+      "id": "testdrive1",
+      "parent": -1,
+      "file": "levels/testdrive1.ucm",
+      "title": "Driving Bronze Early (testdrive1)",
+      "category": "Early Draft",
+      "notes": "Earlier v9 draft of Driving Bronze (testdrive1a) before the driving school rewrite."
+    },
+    {
+      "id": "test3",
+      "parent": -1,
+      "file": "levels/test3.ucm",
+      "title": "Early Semtex (test3)",
+      "category": "Early Draft",
+      "notes": "Longest pre-release Semtex draft: single barrel, Bane's election-campaign motive spelled out, traitor spelled 'Smith'."
+    },
+    {
+      "id": "test3old",
+      "parent": -1,
+      "file": "levels/test3old.ucm",
+      "title": "Early Semtex Older (test3old)",
+      "category": "Early Draft",
+      "notes": "Earlier v8 draft of test3 / Semtex (36 shared messages)."
+    },
+    {
+      "id": "bball1",
+      "parent": -1,
+      "file": "levels/bball1.ucm",
+      "title": "Gatecrasher Early (bball1)",
+      "category": "Early Draft",
+      "notes": "Early v7 Gatecrasher (bball2) on the stadium map with 57 civilians and a cut 'The Judge' / 'Wild Bill' gun-shipment plot."
+    },
+    {
+      "id": "transmit1",
+      "parent": -1,
+      "file": "levels/Transmit1.ucm",
+      "title": "TV Transmitter Early (Transmit1)",
+      "category": "Early Draft",
+      "notes": "Early v7 draft of factory1: Roper hands Darci sabotage gear to stop Bane's State TV broadcast; leads into Getaway1."
+    },
+    {
+      "id": "gang1",
+      "parent": -1,
+      "file": "levels/gang1.ucm",
+      "title": "Assassin Early (gang1)",
+      "category": "Early Draft",
+      "notes": "Early v7 Mako mission with 82 civilians (largest unheard cast), recruit 'Razor', and target 'Mr Bates'."
+    },
+    {
+      "id": "gang2",
+      "parent": -1,
+      "file": "levels/gang2.ucm",
+      "title": "Rat Catch Early (gang2)",
+      "category": "Early Draft",
+      "notes": "Early v7 Mako job featuring a cut plot to kidnap Frazer McIntyre (father of Darci's friend). No win trigger."
+    },
+    {
+      "id": "gang3",
+      "parent": -1,
+      "file": "levels/gang3.ucm",
+      "title": "Gang Order 3 Early (gang3)",
+      "category": "Early Draft",
+      "notes": "Earlier v7 draft of the cut third Mako mission (Gang order3). No win trigger."
+    },
+    {
+      "id": "police1b",
+      "parent": -1,
+      "file": "levels/police1b.ucm",
+      "title": "RTA Early (police1b)",
+      "category": "Early Draft",
+      "notes": "Early v7 draft of RTA (police1) with 42 street-chatter lines wired directly into the map instead of police11.txt."
+    },
+    {
+      "id": "estate1",
+      "parent": -1,
+      "file": "levels/estate1.ucm",
+      "title": "Bane Estate Early (estate1)",
+      "category": "Early Draft",
+      "notes": "Early v7 estate2 before the alarm rewrite: Mr Farraday, security override, and copying cult files for Officer Jed."
+    },
+    {
+      "id": "snow1",
+      "parent": -1,
+      "file": "levels/snow1.ucm",
+      "title": "Target UC Early (snow1)",
+      "category": "Early Draft",
+      "notes": "Early v7 missile-site launch sequence before the rewrite into snow2."
+    },
+    {
+      "id": "train11",
+      "parent": -1,
+      "file": "levels/train11.ucm",
+      "title": "Combined Training Early (train11)",
+      "category": "Early Draft",
+      "notes": "Earlier v7 draft of train1 (Driving School title, 20 shared messages)."
+    },
+    {
+      "id": "crimescene",
+      "parent": -1,
+      "file": "levels/Crimescene.ucm",
+      "title": "The Fallen Early (Crimescene)",
+      "category": "Early Draft",
+      "notes": "Early v7 murder-scene investigation draft of MIB (The Fallen) on Harley Blvd. No win trigger."
+    },
+    {
+      "id": "botanicb",
+      "parent": -1,
+      "file": "levels/botanicb.ucm",
+      "title": "Grim Gardens Draft B (botanicb)",
+      "category": "Early Draft",
+      "notes": "Fullest of the early Grim Gardens drafts with an expanded drug-ring story before the cut down to botanicc."
+    },
+    {
+      "id": "botanic1",
+      "parent": -1,
+      "file": "levels/botanic1.ucm",
+      "title": "Grim Gardens Draft 1 (botanic1)",
+      "category": "Early Draft",
+      "notes": "Early Grim Gardens (internal name upperclass1) with the 'In loving memory of Simon Keating' bench easter eggs."
+    },
+    {
+      "id": "upperclass1",
+      "parent": -1,
+      "file": "levels/upperclass1.ucm",
+      "title": "Grim Gardens Earliest (upperclass1)",
+      "category": "Early Draft",
+      "notes": "Oldest v5 draft of Grim Gardens (27 of 38 messages shared with botanicb)."
+    },
+    {
+      "id": "assassin1",
+      "parent": -1,
+      "file": "levels/Assassin1.ucm",
+      "title": "TV Dish Prototype (Assassin1)",
+      "category": "Early Draft",
+      "notes": "Earliest v5 prototype of factory1 ('destroy the transmitting satellite dish', 4 lines). No win trigger."
+    },
+    {
+      "id": "finale1b",
+      "parent": -1,
+      "file": "levels/Finale1b.ucm",
+      "title": "Day of Reckoning Draft (Finale1b)",
+      "category": "Early Draft",
+      "notes": "Draft finale with Roper's cut opening farewell speech to Darci. WARNING: references missing map Data\\Rooftest.iam (shipped Finale1 uses Rooftest2.iam).",
+      "has_bane": true
+    },
+    {
+      "id": "creds1",
+      "parent": -1,
+      "file": "levels/creds1.ucm",
+      "title": "Mucky Foot Credits Map (creds1)",
+      "category": "Demo / Promo",
+      "notes": "Playable credits map where Mucky Foot developers stand as NPCs with joke lines ('So this is Mucky Foot!' / 'What a mess!'). No win trigger."
+    },
+    {
+      "id": "capflag1",
+      "parent": -1,
+      "file": "levels/Capflag1.ucm",
+      "title": "Capture the Flag MP (Capflag1)",
+      "category": "Demo / Promo",
+      "notes": "Cut two-player Capture the Flag map (Darci + Roper spawns, 'Player one has got the disk') on multi1.iam; network multiplayer was removed."
+    },
+    {
+      "id": "jung1",
+      "parent": -1,
+      "file": "levels/jung1.ucm",
+      "title": "Jungle Multiplayer (jung1)",
+      "category": "Demo / Promo",
+      "notes": "Cut jungle multiplayer map with summoning stones and reinforcement waves. WARNING: references missing map Data\\jung1.iam (only jung1bak.iam exists)."
+    },
+    {
+      "id": "test",
+      "parent": -1,
+      "file": "levels/test.ucm",
+      "title": "Combat Sandbox (test)",
+      "category": "Test / Prototype",
+      "notes": "Developer sandbox test map on test.iam with 40 NPCs and 6 vehicles (no text messages or win trigger)."
+    },
+    {
+      "id": "supply1",
+      "parent": -1,
+      "file": "levels/supply1.ucm",
+      "title": "Supply Base Test (supply1)",
+      "category": "Test / Prototype",
+      "notes": "Early v5 supply-base prototype on supply1.iam with 18 NPCs and two 'Security Alert!' messages. No win trigger."
+    },
+    {
+      "id": "pickups",
+      "parent": -1,
+      "file": "levels/pickups.ucm",
+      "title": "Pickups & Vehicles Test (pickups)",
+      "category": "Test / Prototype",
+      "notes": "Developer pickup and vehicle test map on parky.iam with 17 NPCs and 18 vehicles (no text messages or win trigger)."
+    },
+    {
+      "id": "oldsmoke1",
+      "parent": -1,
+      "file": "levels/oldsmoke1.ucm",
+      "title": "Rooftop Smoke Test (oldsmoke1)",
+      "category": "Test / Prototype",
+      "notes": "Rooftop test map on ROOFnoin.iam with 15 NPCs and 65 events (no text messages or win trigger)."
+    },
+    {
+      "id": "southsideroads",
+      "parent": -1,
+      "file": "levels/southsideroads.ucm",
+      "title": "Southside Street Names (southsideroads)",
+      "category": "Test / Prototype",
+      "notes": "Street-name trigger test on southside.iam (all 23 messages are street names, no enemies or win trigger)."
+    },
+    {
+      "id": "cutstest",
+      "parent": -1,
+      "file": "levels/cutstest.ucm",
+      "title": "Cutscene Test (cutstest)",
+      "category": "Test / Prototype",
+      "notes": "Cutscene engine test on disturb1.iam with 3 subtitle packets ('so what can you tell us? / fuck you!')."
+    },
+    {
+      "id": "moo",
+      "parent": -1,
+      "file": "levels/moo.ucm",
+      "title": "Cutscene Test Moo (moo)",
+      "category": "Test / Prototype",
+      "notes": "Cutscene engine test map sharing the same 3 subtitle packets as cutstest."
+    },
+    {
+      "id": "smoketest",
+      "parent": -1,
+      "file": "levels/smoketest.ucm",
+      "title": "Cutscene Smoke Test (smoketest)",
+      "category": "Test / Prototype",
+      "notes": "v9 cutscene smoke-test map (internal name moo) sharing the same 3 subtitle packets."
+    },
+    {
+      "id": "downtown",
+      "parent": -1,
+      "file": "levels/downtown.ucm",
+      "title": "Downtown Text Test (downtown)",
+      "category": "Test / Prototype",
+      "notes": "Engine text-filler test ('more tedium... zzzzz'). WARNING: references missing map Data\\downtwn.iam."
+    },
+    {
+      "id": "downtwn2",
+      "parent": -1,
+      "file": "levels/downtwn2.ucm",
+      "title": "Long Text Test (downtwn2)",
+      "category": "Test / Prototype",
+      "notes": "Engine text test ('This is quite a long test message. Whee.'). WARNING: references missing map Data\\downtwn.iam."
+    },
+    {
+      "id": "downtwn2b",
+      "parent": -1,
+      "file": "levels/downtwn2b.ucm",
+      "title": "Pig Latin Text Test (downtwn2b)",
+      "category": "Test / Prototype",
+      "notes": "Pig-latin variant of downtwn2 text test ('This isnay quite a longnay...'). WARNING: references missing map Data\\downtwn.iam."
+    },
+    {
+      "id": "timetest",
+      "parent": -1,
+      "file": "levels/timetest.ucm",
+      "title": "Timed Drive Test (timetest)",
+      "category": "Test / Prototype",
+      "notes": "Earliest v4 timed-drive test (4 minutes to reach the cinema). WARNING: references missing map Data\\ECTS3c.iam."
+    },
+    {
+      "id": "wibble",
+      "parent": -1,
+      "file": "levels/wibble.ucm",
+      "title": "Atari ST Scrolltext Test (wibble)",
+      "category": "Test / Prototype",
+      "notes": "Long-text overflow test referencing Atari ST demo scrolltexts. WARNING: references missing map Data\\canistst.iam."
+    },
+    {
+      "id": "rooftop1",
+      "parent": -1,
+      "file": "levels/Rooftop1.ucm",
+      "title": "Rooftop Stub (Rooftop1)",
+      "category": "Stub",
+      "notes": "Minimal v5 rooftop trigger stub (1 message: 'Door opened'). WARNING: references missing map Data\\ROOFIN1.iam."
+    },
+    {
+      "id": "downight",
+      "parent": -1,
+      "file": "levels/downight.ucm",
+      "title": "Downtown Night Stub (downight)",
+      "category": "Stub",
+      "notes": "Empty v5 stub (player spawn only). WARNING: references missing map Data\\downtwn.iam."
+    },
+    {
+      "id": "bang",
+      "parent": -1,
+      "file": "levels/bang.ucm",
+      "title": "ECTS Stub (bang)",
+      "category": "Stub",
+      "notes": "Legacy v4 stub (internal name three, 1 map label 'Cinema'). WARNING: references missing map Data\\ECTS3c.iam."
+    },
+    {
+      "id": "four",
+      "parent": -1,
+      "file": "levels/four.ucm",
+      "title": "Legacy Stub Four (four)",
+      "category": "Stub",
+      "notes": "Empty v4 stub (player spawn only). WARNING: references missing map Data\\ECTS3c.iam."
+    },
+    {
+      "id": "three",
+      "parent": -1,
+      "file": "levels/three.ucm",
+      "title": "Legacy Stub Three (three)",
+      "category": "Stub",
+      "notes": "Empty v4 stub (1 map label 'Cinema'). WARNING: references missing map Data\\ECTS3c.iam."
+    },
+    {
+      "id": "three_n",
+      "parent": -1,
+      "file": "levels/three_n.ucm",
+      "title": "Legacy Stub Three N (three_n)",
+      "category": "Stub",
+      "notes": "Empty v4 stub (internal name three). WARNING: references missing map Data\\ECTS3c.iam."
+    },
+    {
+      "id": "tm3",
+      "parent": -1,
+      "file": "levels/tm3.ucm",
+      "title": "Legacy v1 Stub (tm3)",
+      "category": "Stub",
+      "notes": "Oldest v1 format stub (39 KB, 1 message: 'Mission complete'). WARNING: references missing map Data\\tm3.iam."
+    },
+    {
+      "id": "e7",
+      "parent": -1,
+      "file": "levels/e7.ucm",
+      "title": "Truncated v0 Stub (e7)",
+      "category": "Stub",
+      "notes": "Truncated v0 sewer-map stub (36,132 bytes, too short for EventPoints). WARNING: invalid stub and missing map Data\\E7.iam."
+    },
+    {
+      "id": "ects3c",
+      "parent": -1,
+      "file": "levels/ECTS3C.ucm",
+      "title": "ECTS Demo v0 Stub (ECTS3C)",
+      "category": "Stub",
+      "notes": "Truncated v0 ECTS trade-show demo remnant (36,132 bytes, too short for EventPoints). WARNING: invalid stub and missing map Data\\ECTS3c.iam."
+    }
+  ]
+}
