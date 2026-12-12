@@ -13,9 +13,6 @@
 #include "things/core/statedef.h"
 #include "things/characters/anim_ids.h"
 #include "combat/combat.h"
-#include "combat/combat_cooldown.h" // OpenChaos: 2s block cooldown (on top of the arm-latch)
-#include "combat/combo_gate.h"
-#include "engine/debug/dbglog/dbglog.h" // OC_DEBUG_LOG (no-op when off)
 #include "camera/fc_globals.h" // FC_cam[0].last_manual_cam_turn — detect manual camera rotation for the melee target cycle
 #include "assets/sound_id.h"
 #include "ai/mav.h"
@@ -113,18 +110,6 @@ extern SLONG sprint_speed;
 // literal to avoid adding an include just for this constant.
 static UWORD s_player_anim_linger_timer[2] = { 0 };
 
-// OpenChaos (not in the original): cap how long the player can hold the
-// defensive duck/block pose. Holding "back" used to freeze the block
-// animation at frame 2 forever; now after this long Darci finishes the
-// block and returns to fight-idle on her own, exactly as if "back" had
-// been released. A fresh block (next attack window / press) re-arms it.
-// Stored as the GAME_TURN deadline per player (indexed by PlayerID - 1).
-// Same file-local-array rationale as the timer above (save-file binary
-// compat). NPCs are never affected.
-#define BLOCK_HOLD_MAX_SECONDS 1
-#define BLOCK_HOLD_MAX_TURNS (BLOCK_HOLD_MAX_SECONDS * UC_PHYSICS_DESIGN_HZ)
-static SLONG s_player_block_deadline[2] = { 0 };
-
 // Muzzle flash hold time. One physics design tick (1000/20 = 50 ms) — the
 // duration the flash occupied one frame in the original (frame == game tick
 // before the FPS unlock). Anchored to wall clock so the flash stays equally
@@ -168,77 +153,6 @@ static void person_emit_gun_smoke(const GameCoord* muzzle, ULONG colour_argb)
         150, 28, 1, 8, 1);
 }
 
-// Valid player index (0..1), or -1 for an NPC / out-of-range id.
-// Person.PlayerID is 1-based.
-static inline SLONG player_block_idx(Thing* p_person)
-{
-    SLONG pidx = p_person->Genus.Person->PlayerID - 1;
-    return (pidx >= 0 && pidx < 2) ? pidx : -1;
-}
-
-// Arm the block-hold cap when the player enters the block pose. No-op
-// for NPCs so their blocking is unchanged.
-static inline void player_block_arm_timeout(Thing* p_person)
-{
-    SLONG pidx = player_block_idx(p_person);
-    if (pidx >= 0)
-        s_player_block_deadline[pidx] = (SLONG)GAME_TURN + BLOCK_HOLD_MAX_TURNS;
-}
-
-// True while the player may still freeze the block at frame 2 (inside
-// the cap). False once the hold time elapsed -> the block animation is
-// allowed to play out and she stands. NPCs: not applicable (their path
-// never reaches this -- continue_blocking returns 0 for PlayerID 0).
-static inline bool player_block_hold_ok(Thing* p_person)
-{
-    SLONG pidx = player_block_idx(p_person);
-    return pidx >= 0 && (SLONG)GAME_TURN < s_player_block_deadline[pidx];
-}
-
-// OpenChaos: one block per "back" hold. A fresh "back" press (rising
-// edge, detected in the fight input code) arms exactly one block;
-// engaging the block consumes it. Holding "back" no longer auto-blocks
-// every incoming attack -> you must release and press "back" again.
-// The "being hit" gate (should_i_block) and the back-step movement
-// itself are NOT changed. NPCs are never gated.
-static bool s_player_block_armed[2] = { false, false };
-
-// Called from the fight input on a fresh "back" press.
-void player_block_arm(Thing* p_person)
-{
-    SLONG pidx = player_block_idx(p_person);
-    if (pidx >= 0)
-        s_player_block_armed[pidx] = true;
-}
-
-static inline bool player_block_is_armed(Thing* p_person)
-{
-    SLONG pidx = player_block_idx(p_person);
-    return pidx >= 0 && s_player_block_armed[pidx];
-}
-
-static inline void player_block_consume(Thing* p_person)
-{
-    SLONG pidx = player_block_idx(p_person);
-    if (pidx >= 0)
-        s_player_block_armed[pidx] = false;
-}
-
-// OC_DEBUG_LOG line: BLOCK engaged (green) vs refused because the hold
-// already used its one block (red). No-op unless the combat debug-log
-// gate (master + per-subsystem) is on.
-#if OC_DEBUG_LOG && OC_DEBUG_LOG_COMBAT
-static void player_block_log(bool fired)
-{
-    DBGLOG_begin();
-    DBGLOG_seg(DBGLOG_color("white"), "BLOCK\t\t");
-    DBGLOG_seg(fired ? DBGLOG_color("green") : DBGLOG_color("red"),
-        fired ? "FIRED" : "BLOCKED");
-    DBGLOG_commit();
-}
-#else
-static inline void player_block_log(bool) { }
-#endif
 // find_face_for_this_pos declared via fallen/Headers/walkable.h above
 extern void add_thing_to_map(Thing* p_thing);
 extern SLONG people_allowed_to_hit_each_other(Thing* p_victim, Thing* p_agressor);
@@ -272,26 +186,6 @@ extern void input_actions_clear_ak47_reload_gate(); // input_actions.cpp
 extern SLONG continue_blocking(Thing* p_person); // interfac.cpp
 
 // MAX_COL_WITH defined in engine/physics/collide_globals.h
-
-// OpenChaos (not in the original): the player's grab-arm "throw to the
-// ground" finisher succeeds only part of the time. Rolled for the
-// player only (NPCs always throw, unchanged). On a failed roll the
-// grapple is released through the game's existing escape transition --
-// Darci just shoves the victim off, no visual glitch. Roll: a value in
-// [0, GRAPPLE_THROW_ROLL_RANGE) below GRAPPLE_THROW_CHANCE_PCT passes.
-#define GRAPPLE_THROW_ROLL_RANGE 100
-#define GRAPPLE_THROW_CHANCE_PCT 80 // 80% throw, 20% clean release
-
-// OpenChaos: same "pity" / bad-luck protection as the combo gate. Each
-// FAILED throw roll bumps THIS player's throw chance by
-// GRAPPLE_THROW_PITY_STEP_PCT for the next throw, stacking on every
-// further fail until it finally lands -- then it snaps back to
-// GRAPPLE_THROW_CHANCE_PCT. Per-player ([2], indexed by PlayerID - 1;
-// same save-file-binary-compat rationale as the block helpers above).
-// NPCs never roll so this is never touched for them; it also
-// self-clears on the first success after a level (re)load.
-#define GRAPPLE_THROW_PITY_STEP_PCT 20
-static SLONG s_player_throw_bonus[2] = { 0, 0 };
 
 // uc_orig: set_stats (fallen/Source/Person.cpp)
 void set_stats(void)
@@ -5565,32 +5459,6 @@ void set_person_fight_idle(Thing* p_person)
 void set_person_fight_step(Thing* p_person, SLONG dir)
 {
     SLONG anim;
-
-    // OpenChaos: one combat step at a time, and a step can never cancel
-    // the player's own strike. A new fight-step is refused while the
-    // current step is still playing (SubState leaves SUB_STATE_STEP_FORWARD
-    // on its own when the step anim ends) or while a punch/kick is in
-    // progress. This kills, with no timer:
-    //   - fast left<->right (any direction) back-and-forth step spam
-    //     (direction-independent, so alternating can't dodge it);
-    //   - "step + punch + step + punch" combo-reset machine-gunning
-    //     and the punch-on-the-move that came with it.
-    // This is now safe for grappling: the grapple ("forward + punch")
-    // no longer needs the forward STEP -- find_best_grapple keys off the
-    // held FORWARD input instead -- so blocking the step here does NOT
-    // break grabs (incl. civilians, where Darci never enters fight mode).
-    // The post-step turn-toward-target is a SEPARATE path
-    // (set_person_fight_idle), so it is NOT affected. Hit-recoil from
-    // being hit is deliberately NOT blocked -- stepping out of an enemy
-    // beatdown is a defensive move and must stay. Player only; NPCs
-    // never reach here (player-input path) and are never gated.
-    if (p_person->Genus.Person->PlayerID
-        && (p_person->SubState == SUB_STATE_STEP_FORWARD
-            || p_person->SubState == SUB_STATE_PUNCH
-            || p_person->SubState == SUB_STATE_KICK)) {
-        return;
-    }
-
     p_person->Genus.Person->Timer1 = 0;
     if (person_holding_bat(p_person)) {
         switch (dir) {
@@ -5649,21 +5517,6 @@ void set_person_block(Thing* p_person)
 {
     SLONG anim = ANIM_BLOCK_HIGH;
 
-    // OpenChaos: the player's block only engages if BOTH hold true:
-    //  1) a fresh "back" press armed it (one block per hold), and
-    //  2) at least COOLDOWN_BLOCK_SECONDS passed since the last block.
-    // Otherwise it is refused (she takes the hit) so you can't hold
-    // "back" and auto-block every incoming attack -> effectively immune.
-    // Checked before ANY state change. The back-step movement and the
-    // "being hit" gate (should_i_block) are unchanged. NPCs (PlayerID 0)
-    // are never gated.
-    if (p_person->Genus.Person->PlayerID
-        && (!player_block_is_armed(p_person)
-            || !combat_cooldown_ready(p_person->Genus.Person->PlayerID, COOLDOWN_BLOCK))) {
-        player_block_log(false);
-        return;
-    }
-
     set_generic_person_state_function(p_person, STATE_FIGHTING);
 
     if (p_person->Genus.Person->SpecialUse) {
@@ -5688,15 +5541,6 @@ void set_person_block(Thing* p_person)
         p_person->Velocity = 0;
         p_person->Genus.Person->Action = ACTION_FIGHT_PUNCH;
         p_person->SubState = SUB_STATE_BLOCK;
-        player_block_arm_timeout(p_person); // OpenChaos: cap the hold time
-        // OpenChaos: a block actually engaged -> consume the one-shot
-        // arm for this "back" hold, start the 2s cooldown, and log it
-        // (no-op for NPCs).
-        if (p_person->Genus.Person->PlayerID) {
-            player_block_consume(p_person);
-            combat_cooldown_arm(p_person->Genus.Person->PlayerID, COOLDOWN_BLOCK);
-            player_block_log(true);
-        }
         p_person->Draw.Tweened->Locked = 0;
         p_person->Genus.Person->Flags |= FLAG_PERSON_NON_INT_M;
     }
@@ -6093,21 +5937,6 @@ SLONG set_person_punch(Thing* p_person)
         }
     }
 
-    // OpenChaos anti-mash gate for the player's FIRST hit (NPCs never
-    // gated). Done before any state change so a blocked press simply
-    // does nothing -- the player stays as they were, no glitch. Knife
-    // starts its own chain (node 14); punch/bat use the punch chain.
-    if (p_person->Genus.Person->PlayerID) {
-        SLONG first_node = 1; // ANIM_PUNCH_COMBO1
-        if (p_person->Genus.Person->SpecialUse) {
-            Thing* p_sp = TO_THING(p_person->Genus.Person->SpecialUse);
-            if (p_sp->Genus.Special->SpecialType == SPECIAL_KNIFE)
-                first_node = 14; // ANIM_KNIFE_ATTACK1
-        }
-        if (!combo_gate_try(p_person->Genus.Person->PlayerID, first_node))
-            return (0);
-    }
-
     if (find_best_grapple(p_person)) {
         return (0);
     }
@@ -6247,14 +6076,6 @@ SLONG set_person_kick(Thing* p_person)
                 return 0;
             }
         }
-    }
-
-    // OpenChaos anti-mash gate for the player's FIRST kick (node 6;
-    // NPCs never gated). Before any state change -> a blocked press
-    // simply does nothing.
-    if (p_person->Genus.Person->PlayerID) {
-        if (!combo_gate_try(p_person->Genus.Person->PlayerID, 6)) // ANIM_KICK_COMBO1
-            return (0);
     }
 
     if (p_person == NET_PERSON(0)) {
@@ -11890,6 +11711,17 @@ SLONG person_new_combat_node(Thing* p_person)
 
     node = p_person->Genus.Person->CombatNode;
 
+    if (node > 0)
+        if (get_combat_type_for_node((UBYTE)node) != COMBAT_NONE)
+            if (p_person->Genus.Person->PlayerID) {
+                if (p_person->Genus.Person->pcom_ai_counter > COMBO_ACCURACY) {
+                    // Pressed too early (>300 ms before swing end) -- drop the combo chain.
+                    p_person->Genus.Person->CombatNode = -p_person->Genus.Person->CombatNode;
+                    p_person->Genus.Person->Flags &= ~(FLAG_PERSON_REQUEST_KICK | FLAG_PERSON_REQUEST_PUNCH);
+                }
+                p_person->Genus.Person->pcom_ai_counter = 0;
+            }
+
     if (node) {
         if (node > 0) {
             if (!p_person->Genus.Person->PlayerID) {
@@ -11920,12 +11752,11 @@ SLONG person_new_combat_node(Thing* p_person)
         // 2-hit cross-combo finishers, etc.) has column 1 == 0 -- it goes
         // straight to idle, never to a deeper attack.
         //
-        // Originally the per-move COMBO_ACCURACY timing gate stopped buffered
-        // input from walking a finisher's continuation column; we deliberately
-        // removed that gate. Without this check a buffered/mashed press would
-        // re-trigger e.g. KICK_COMBO3's continuation (node 6) and spawn an
-        // unwanted fresh chain. Treat the last hit as terminal for every combo
-        // type uniformly and drop any buffered punch/kick request.
+        // Even with the COMBO_ACCURACY timing check, a late buffered press
+        // during a finisher would otherwise re-trigger e.g. KICK_COMBO3's
+        // continuation (node 6) and spawn an unwanted fresh chain. Treat the
+        // last hit as terminal for every combo type uniformly and drop any
+        // buffered punch/kick request.
         UWORD finish_anim_unused;
         SLONG combo_finished = (node > 0)
             && get_combat_type_for_node((UBYTE)node) != COMBAT_NONE
@@ -11948,20 +11779,6 @@ SLONG person_new_combat_node(Thing* p_person)
             }
         } else {
             // Negative node means missed -- cannot continue the combo.
-            new_node = get_anim_and_node_for_action(abs(node), 1, &anim);
-        }
-
-        // OpenChaos anti-mash gate (PLAYER ONLY -- NPCs untouched).
-        // If the chosen continuation is a real attack but fails its
-        // proc/cooldown roll, drop it and fall back to the current
-        // attack's return node -> fight idle. This is exactly the path
-        // the removed 300ms COMBO_ACCURACY gate used, so the combo ends
-        // cleanly with no visual glitch.
-        if (p_person->Genus.Person->PlayerID
-            && new_node
-            && get_combat_type_for_node((UBYTE)new_node) != COMBAT_NONE
-            && !combo_gate_try(p_person->Genus.Person->PlayerID, new_node)) {
-            p_person->Genus.Person->Flags &= ~(FLAG_PERSON_REQUEST_PUNCH | FLAG_PERSON_REQUEST_KICK);
             new_node = get_anim_and_node_for_action(abs(node), 1, &anim);
         }
 
@@ -12026,13 +11843,7 @@ void fn_person_fighting(Thing* p_person)
             }
 
             if (p_person->Genus.Person->PlayerID) {
-                // OpenChaos: freeze the block at frame 2 while "back" is
-                // held, but only up to BLOCK_HOLD_MAX_SECONDS. After that
-                // the block animation plays out and she returns to
-                // fight-idle on her own, exactly as if "back" had been
-                // released. A fresh block (next attack window / press)
-                // re-arms the cap. NPCs are unaffected.
-                if (continue_blocking(p_person) && player_block_hold_ok(p_person)) {
+                if (continue_blocking(p_person)) {
                     goto skip_animate;
                 }
             }
@@ -12072,6 +11883,11 @@ void fn_person_fighting(Thing* p_person)
 
             break;
         }
+        if (p_person->Genus.Person->Flags & (FLAG_PERSON_REQUEST_PUNCH | FLAG_PERSON_REQUEST_KICK)) {
+            if (p_person->Genus.Person->PlayerID) {
+                p_person->Genus.Person->pcom_ai_counter += TICK_TOCK;
+            }
+        }
         end = person_normal_animate(p_person);
 
         if (end == 1) {
@@ -12096,6 +11912,11 @@ void fn_person_fighting(Thing* p_person)
                 }
         }
 
+        if (p_person->Genus.Person->Flags & (FLAG_PERSON_REQUEST_PUNCH | FLAG_PERSON_REQUEST_KICK)) {
+            if (p_person->Genus.Person->PlayerID) {
+                p_person->Genus.Person->pcom_ai_counter += TICK_TOCK;
+            }
+        }
         end = person_normal_animate(p_person);
 
         if (end == 1) {
@@ -12283,58 +12104,9 @@ void fn_person_fighting(Thing* p_person)
         } else if (p_person->Genus.Person->Flags & FLAG_PERSON_REQUEST_PUNCH) {
             p_person->Genus.Person->Flags &= ~FLAG_PERSON_REQUEST_PUNCH;
 
-            Thing* p_victim = TO_THING(p_person->Genus.Person->Target);
-
-            // OpenChaos: player-only throw-to-ground proc. NPCs never
-            // roll (Random() is not consumed for them) so AI behaviour
-            // and the RNG stream stay byte-identical to the original.
-            bool throw_ok = true;
-            if (p_person->Genus.Person->PlayerID) {
-                SLONG pidx = p_person->Genus.Person->PlayerID - 1;
-                bool ok_idx = (pidx >= 0 && pidx < 2);
-                SLONG base = GRAPPLE_THROW_CHANCE_PCT;
-                SLONG chance = base + (ok_idx ? s_player_throw_bonus[pidx] : 0);
-                if (chance > GRAPPLE_THROW_ROLL_RANGE) // >=range already always passes
-                    chance = GRAPPLE_THROW_ROLL_RANGE;
-
-                throw_ok = (SLONG)(Random() % GRAPPLE_THROW_ROLL_RANGE) < chance;
-
-                if (ok_idx) {
-                    if (throw_ok)
-                        s_player_throw_bonus[pidx] = 0; // landed -> base
-                    else
-                        s_player_throw_bonus[pidx] += GRAPPLE_THROW_PITY_STEP_PCT; // easier next time
-                }
-
-#if OC_DEBUG_LOG && OC_DEBUG_LOG_COMBAT
-                DBGLOG_begin();
-                DBGLOG_seg(DBGLOG_color("white"), "GRAB THROW\t\t");
-                if (chance != base)
-                    DBGLOG_seg(DBGLOG_color("cyan"), "%d%% (%d%%)\t\t", (int)chance, (int)base);
-                else
-                    DBGLOG_seg(DBGLOG_color("cyan"), "%d%%\t\t", (int)chance);
-                DBGLOG_seg(throw_ok ? DBGLOG_color("green") : DBGLOG_color("red"),
-                    throw_ok ? "SUCCESS" : "FAIL");
-                DBGLOG_commit();
-#endif
-            }
-
-            if (!throw_ok) {
-                // Failed roll: release the grapple cleanly exactly the
-                // way the game does when the victim breaks free (attacker
-                // plays the shove anim, victim the escape anim, both ->
-                // ESCAPE). No glitch.
-                p_victim->Genus.Person->Escape = 0;
-                set_anim(p_person, ANIM_GRAB_ARM_ESCAPE);
-                p_person->SubState = SUB_STATE_ESCAPE;
-                set_anim(p_victim, ANIM_GRAB_ARM_ESCAPEV);
-                p_victim->SubState = SUB_STATE_ESCAPE;
-            } else {
-                set_anim(p_person, ANIM_GRAB_ARM_THROW);
-                set_anim(p_victim, ANIM_GRAB_ARM_THROWV);
-
-                p_person->SubState = SUB_STATE_GRAPPLE_ATTACK;
-            }
+            set_anim(p_person, ANIM_GRAB_ARM_THROW);
+            set_anim(TO_THING(p_person->Genus.Person->Target), ANIM_GRAB_ARM_THROWV);
+            p_person->SubState = SUB_STATE_GRAPPLE_ATTACK;
         }
     }
 

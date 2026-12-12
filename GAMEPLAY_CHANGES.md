@@ -20,7 +20,7 @@ Pure graphics/rendering changes (renderer, effects) are not listed here.
 
 - Save games are no longer stored in the `saves` folder inside the game directory — they are now written to your user folder (on Windows: `%APPDATA%\OpenChaos\saves`). When loading, the game reads saves from both your user folder and the game's own folder.
 
-- Optional, off by default (see [FEATURE_FLAGS.md](FEATURE_FLAGS.md)): a quick save inside a mission. When enabled, the pause menu has "Save game" and "Load game", and the mission-failed screen offers "Load game" when the save matches your current campaign progress. There is one quick save per level, kept in the same user folder as the campaign saves; saving on one level never overwrites another level's save, and a save stays until you overwrite it. Saving works on foot, outside a fight and outside cutscenes. No new key or button is bound, and the save/load messages are always in English, like the Help screens. A load does not restore sound and music, purely visual effects, the random-number stream or the short melee/arrest cooldowns. It does restore the campaign progress stored with the save; if that differs from your current progress, loading from the pause menu asks for confirmation first.
+- Optional, off by default (see [FEATURE_FLAGS.md](FEATURE_FLAGS.md)): a quick save inside a mission. When enabled, the pause menu has "Save game" and "Load game", and the mission-failed screen offers "Load game" when the save matches your current campaign progress. There is one quick save per level, kept in the same user folder as the campaign saves; saving on one level never overwrites another level's save, and a save stays until you overwrite it. Saving works on foot, outside a fight and outside cutscenes. No new key or button is bound, and the save/load messages are always in English, like the Help screens. A load does not restore sound and music, purely visual effects, or the random-number stream. It does restore the campaign progress stored with the save; if that differs from your current progress, loading from the pause menu asks for confirmation first.
 
 ## Controls
 
@@ -42,17 +42,7 @@ Pure graphics/rendering changes (renderer, effects) are not listed here.
 
 ## Melee combat
 
-- Melee combos — the old timing mechanic is gone: you no longer have to land the next press within a window after the previous swing's animation to keep a combo going. Combo hits now continue automatically as you press attack (you can just spam the button), but to compensate, the 2nd and 3rd hits now have a chance to fail.
-
 - Melee target switching — targets now switch automatically: press attack while aiming the camera toward a new enemy and you'll retarget them. The target-switch button (the action button) now picks enemies primarily by the direction the camera is facing.
-
-- After a dodge in melee you can no longer stay crouched indefinitely — you can hold the low pose for at most 1 second, then your character stands back up.
-
-- Grappling (grabbing) an enemy now has a cooldown — after a grab you can't start another grab for 5 seconds.
-
-- Throwing a grabbed enemy down to the ground now has a small chance to fail; on a failure you simply shove them away instead.
-
-- Arresting can now be done at most once every 5 seconds.
 
 - Kicking a downed enemy is now slightly easier (the kick has a bit more range).
 
