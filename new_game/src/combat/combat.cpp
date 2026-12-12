@@ -1,6 +1,5 @@
 #include "combat/combat.h"
 #include "engine/core/rng.h"
-#include "combat/combat_cooldown.h" // combat_cooldown_reset on level (re)load
 #include "combat/combat_test_mode.h" // combat_test_reset on level (re)load
 #include "engine/debug/dbglog/dbglog.h" // OC_DEBUG_LOG (no-op when off)
 
@@ -128,7 +127,6 @@ SLONG get_combat_type_for_node(UBYTE current_node)
 void init_gangattack(void)
 {
     memset((UBYTE*)gang_attacks, 0, sizeof(GangAttack) * MAX_HISTORY);
-    combat_cooldown_reset(); // OpenChaos: clear player action cooldowns on level (re)load
     combat_test_reset(); // OpenChaos: drop debug combat-test state on level (re)load
 }
 
@@ -343,17 +341,6 @@ SLONG find_best_grapple(Thing* p_person)
         iam = 2;
     }
 
-    // OpenChaos: player grapple cooldown. While on cooldown no grapple
-    // is offered, so the punch button just does a normal punch (the
-    // existing "no grapple found" fallback in set_person_punch) -- no
-    // glitch. PlayerID 0 (NPC AI) is never gated, so AI grapples are
-    // unchanged.
-    if (p_person->Genus.Person->PlayerID
-        && !combat_cooldown_ready(p_person->Genus.Person->PlayerID, COOLDOWN_GRAPPLE)) {
-        combat_cooldown_note(p_person->Genus.Person->PlayerID, COOLDOWN_GRAPPLE, "GRAPPLE", false);
-        return (0);
-    }
-
     if (!p_person->Genus.Person->PlayerID || p_person->Genus.Person->Mode == PERSON_MODE_FIGHT) {
         // Skip neck snap for non-players
         c0 = 1;
@@ -366,8 +353,7 @@ SLONG find_best_grapple(Thing* p_person)
     // INPUT_MASK_FORWARDS bit, but the analog stick does NOT -- its
     // deflection is packed into the high bits of Input instead, so we
     // also decode the packed stick Y and treat a forward push as intent.
-    // The grapple-cooldown gate above already turns this into a plain
-    // punch while on cooldown. NPC branch (periodic tick) is unchanged.
+    // NPC branch (periodic tick) is unchanged.
     //
     // GET_JOYY / ANALOGUE_MIN_VELOCITY mirror the input packing in
     // input_actions.cpp (uc_orig GET_JOYY / ANALOGUE_MIN_VELOCITY):
@@ -455,10 +441,6 @@ SLONG find_best_grapple(Thing* p_person)
                 }
             }
 
-            // OpenChaos: a grapple actually started -> arm the player's
-            // grapple cooldown (no-op for NPCs / PlayerID 0).
-            combat_cooldown_arm(p_person->Genus.Person->PlayerID, COOLDOWN_GRAPPLE);
-            combat_cooldown_note(p_person->Genus.Person->PlayerID, COOLDOWN_GRAPPLE, "GRAPPLE", true);
             set_grapple(p_person, best_target, grapples[best].Anim, best);
             return (1);
         }
