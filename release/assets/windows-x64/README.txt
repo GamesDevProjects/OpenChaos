@@ -18,6 +18,11 @@ It adds features we develop for OpenChaos:
   witness argument and Deeks opener, police2 rooftop ending and park lines,
   police4 basketball argument and fight, factory1 intro and fleeing cop,
   mission2 99% crime fail line, Gangorder2 rat-surrender and ending dialogue)
+- vanilla 1999 melee combat restored: deterministic combo timing (COMBO_ACCURACY
+  300 ms, no random combo drops), 100% grapple throws, no grapple/arrest/block
+  cooldowns, unlimited hold-back block, and fight-step attack cancels (keeping
+  OpenChaos camera-relative targeting, forgiving grabs/stomps, and KICK_COMBO3
+  finisher fix)
 - CLI flags: --windowed, --fullscreen, --width <W>, --height <H>,
   --extra-mission <pack_id>:<mission_id>
 
