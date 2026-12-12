@@ -9,6 +9,7 @@
 #include "engine/io/user_data.h" // USERDATA_init
 #include "game/game.h" // game
 #include "game/missing_resources.h" // MISSING_RESOURCES_present
+#include "missions/extra_missions.h" // EXTRA_MISSIONS_parse_cli
 
 // uc_orig: main (fallen/Source/Main.cpp)
 // Application startup. Called via MF_main() (the MFStdLib macro renames main to MF_main
@@ -19,6 +20,7 @@ SLONG main(UWORD argc, char* argv[])
     // saves, crash log) go there, and reads overlay it on top of the game
     // folder. Must precede any file I/O below. See engine/io/user_data.h.
     USERDATA_init();
+    EXTRA_MISSIONS_parse_cli(argc, argv);
 
     FileSetBasePath("");
 

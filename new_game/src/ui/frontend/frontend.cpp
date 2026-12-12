@@ -17,6 +17,7 @@ extern SLONG ScreenHeight;
 
 #include "assets/xlat_str.h"
 #include "localization/localization.h"
+#include "missions/extra_missions.h"
 #include "engine/graphics/text/menufont.h"
 #include "engine/graphics/text/font2d.h"
 #include "engine/graphics/pipeline/polypage.h" // PolyPage::UIModeScope
@@ -380,7 +381,7 @@ void FRONTEND_init_xition(void)
         screenfull = screenfull_config;
         break;
     default:
-        if (menu_state.mode >= 100) {
+        if (menu_state.mode >= 100 || menu_state.mode == FE_EXTRA_BRIEF) {
             screenfull = screenfull_brief;
         } else {
             screenfull = screenfull_config;
@@ -399,7 +400,7 @@ void FRONTEND_show_xition()
 
     bool bDoBlit = UC_FALSE;
 
-    if (menu_state.mode >= 100) {
+    if (menu_state.mode >= 100 || menu_state.mode == FE_EXTRA_BRIEF) {
         rc.top = MidY - (fade_state * ScaleY);
         rc.bottom = MidY + (fade_state * ScaleY);
         rc.left = MidX - (fade_state * ScaleX);
@@ -444,7 +445,7 @@ void FRONTEND_stop_xition()
         ge_set_background_override(screenfull_map);
         break;
     default:
-        if (menu_state.mode >= 100) {
+        if (menu_state.mode >= 100 || menu_state.mode == FE_EXTRA_BRIEF) {
             ge_set_background_override(screenfull_brief);
         } else {
             ge_set_background_override(screenfull_config);
@@ -673,7 +674,7 @@ void FRONTEND_kibble_init_one(Kibble* k, UBYTE type)
     }
 
     if (!(type & 128)) {
-        if ((menu_state.mode == FE_MAPSCREEN) || (menu_state.mode >= 100))
+        if ((menu_state.mode == FE_MAPSCREEN) || (menu_state.mode >= 100) || (menu_state.mode == FE_EXTRA_BRIEF))
             return;
     }
     switch (type & 0x7f) {
@@ -1784,6 +1785,17 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
     case FE_SAVESCREEN:
         menu_state.title = XLAT_str_ptr(X_SAVE_GAME);
         break;
+    case FE_CONFIG:
+        menu_state.title = XLAT_str_ptr(X_OPTIONS);
+        break;
+    case FE_QUIT:
+        menu_state.title = XLAT_str_ptr(X_EXIT);
+        break;
+    case FE_EXTRA_PACKS:
+    case FE_EXTRA_MISSIONS:
+    case FE_EXTRA_BRIEF:
+        menu_state.title = NULL;
+        break;
     default:
         if (menu_state.stackpos && (mode < 100)) {
             menu_state.title = FRONTEND_gettitle(menu_state.stack[menu_state.stackpos - 1].mode, menu_state.stack[menu_state.stackpos - 1].selected);
@@ -1812,6 +1824,7 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
         MUSIC_mode(MUSIC_MODE_FRONTEND);
         if (AllowSave)
             menu_data[2].Choices = NULL;
+        EXTRA_MISSIONS_main_menu_add();
         break;
     case FE_SAVESCREEN:
         AllowSave = 1;
@@ -1873,6 +1886,11 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
         FRONTEND_easy(mode);
         menu_state.scroll = 0;
         menu_state.title = XLAT_str_ptr(X_SAVE_GAME);
+        break;
+    case FE_EXTRA_PACKS:
+    case FE_EXTRA_MISSIONS:
+    case FE_EXTRA_BRIEF:
+        EXTRA_MISSIONS_on_mode(mode, bDoTransition);
         break;
     }
 
@@ -2183,6 +2201,8 @@ void FRONTEND_display_overlay()
         FONT2D_DrawStringWrapTo(menu_buffer, 20, 100, fade_rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, 255 - (fade_state << 2), 400);
     }
 
+    EXTRA_MISSIONS_display_overlay();
+
     POLY_frame_draw(UC_FALSE, UC_FALSE);
 }
 
@@ -2395,6 +2415,10 @@ static UBYTE FRONTEND_input(void)
             FRONTEND_kibble_init();
         }
     }
+
+    UBYTE extra_res = 0;
+    if (EXTRA_MISSIONS_handle_input(input, any_button, &extra_res))
+        return extra_res;
 
     if (input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY)) {
         MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
@@ -2756,7 +2780,9 @@ void FRONTEND_init(bool bGoToTitleScreen)
     FRONTEND_MissionHierarchy(MISSION_SCRIPT);
     FRONTEND_kibble_init();
 
-    if (m_bGoIntoSaveScreen) {
+    if (EXTRA_MISSIONS_on_frontend_init()) {
+        // Returned from an Extra Mission directly onto FE_EXTRA_MISSIONS.
+    } else if (m_bGoIntoSaveScreen) {
         // Just won a mission - going into save game.
         FRONTEND_mode(FE_SAVESCREEN);
         m_bGoIntoSaveScreen = UC_FALSE;
@@ -2793,6 +2819,8 @@ void FRONTEND_init(bool bGoToTitleScreen)
 // resets menu state and goes to main menu (no save screen).
 void FRONTEND_level_lost()
 {
+    if (EXTRA_MISSIONS_on_level_lost())
+        return;
     mission_launch = previous_mission_launch;
     // Start up the kibble again.
     FRONTEND_kibble_init();
@@ -2807,6 +2835,8 @@ void FRONTEND_level_lost()
 // then triggers the save screen.
 void FRONTEND_level_won()
 {
+    if (EXTRA_MISSIONS_on_level_won())
+        return;
     ASSERT(mission_launch < 50);
 
     // update hierarchy data.
@@ -2934,6 +2964,9 @@ static void FRONTEND_diddle_music(void)
 // Returns: 0 (continue), STARTS_EXIT (quit), STARTS_EDITOR, STARTS_START (launch mission).
 SBYTE FRONTEND_loop()
 {
+    if (EXTRA_MISSIONS_try_cli_launch())
+        return STARTS_START;
+
     SBYTE res;
 
     // BUGFIX-OC-TICK-OVERFLOW: SLONG → DWORD → uint64_t
@@ -3061,6 +3094,8 @@ SBYTE FRONTEND_loop()
     // DONT_load is always forced to 0 (load everything); the mask is preserved for documentation.
     // this_level_has_the_balrog / this_level_has_bane / is_semtex are read by level setup code.
     if (res == FE_START) {
+        if (menu_state.mode == FE_EXTRA_BRIEF)
+            return EXTRA_MISSIONS_launch_selected() ? STARTS_START : 0;
         struct
         {
             CBYTE* mission;

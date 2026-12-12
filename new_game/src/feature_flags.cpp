@@ -8,4 +8,5 @@ FeatureFlags g_feature_flags = {
     .cut_bats = false,
     .ext_in_mission_saves = true,
     .ext_localization_mods = true,
+    .ext_extra_missions = true,
 };

@@ -101,6 +101,10 @@ struct MissionCache {
 #define FE_QUIT (12)
 // uc_orig: FE_SAVE_CONFIRM (fallen/Source/frontend.cpp)
 #define FE_SAVE_CONFIRM (14)
+// OpenChaos: Extra Missions & Custom Campaign Pack screens (feature flag ext_extra_missions).
+#define FE_EXTRA_PACKS (15)
+#define FE_EXTRA_MISSIONS (16)
+#define FE_EXTRA_BRIEF (17)
 
 // uc_orig: FE_NO_REALLY_QUIT (fallen/Source/frontend.cpp)
 #define FE_NO_REALLY_QUIT (-1)
