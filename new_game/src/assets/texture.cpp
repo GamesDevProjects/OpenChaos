@@ -18,6 +18,7 @@
 #include "engine/io/env.h"
 #include "engine/io/oc_config.h" // texture override policy flags
 #include "assets/formats/tga.h"
+#include "assets/formats/elev_globals.h" // ELEV_fname_map
 #include "map/level_pools.h"
 #include "assets/formats/level_loader.h"
 #include "buildings/building_types.h" // TEXTURE_PIECE_NUMBER, STOREY_TYPE_*, FACET_FLAG_2SIDED
@@ -307,23 +308,23 @@ void TEXTURE_initialise_clumping(CBYTE* fname_level)
 
     sprintf(filename, "./clumps/");
     char* fptr = filename + strlen(filename);
-    while (*leafname != '.')
+    while (*leafname && *leafname != '.')
         *fptr++ = *leafname++;
     strcpy(fptr, ".txc");
 
     // Prefer the pre-bundled clump: one fast sequential read, and every shipped
-    // campaign mission has one. Custom maps usually ship loose textures and no
-    // .txc — for those, fall back to loading individual .tga files directly
-    // (the original's IndividualTextures path; the mode PieroZ runs in
-    // permanently, which is why its level loads are slower). Without this,
-    // OpenTGAClump would open a missing clump read-only and every texture read
-    // — including the shared font — would fail and assert. TEXTURE_create_clump
-    // (the dev bundling mode) always takes the clump branch so it can write the
-    // .txc out.
+    // campaign mission has one. Cut/hidden levels and custom maps that lack a
+    // dedicated .txc fall back to a read-only multi-clump index across existing
+    // retail clumps (while still letting loose .tga files on disk win via
+    // TEXTURE_override_clump_for_levels). If no clumps exist at all, fall back
+    // to loose .tga files only.
     if (TEXTURE_create_clump || FileExists(filename)) {
         OpenTGAClump(filename, TEXTURE_MAX_TEXTURES + 64 * 8, !TEXTURE_create_clump);
         IndividualTextures = false;
         SetLastClumpfile(filename, TEXTURE_MAX_TEXTURES + 64 * 8);
+    } else if (OpenFallbackTGAClump(ELEV_fname_map)) {
+        IndividualTextures = false;
+        SetLastClumpfile("", 0);
     } else {
         // No clump present: clear any stale one so TGA_load takes its
         // direct-file branch (tclump == NULL) and reads loose .tga files.

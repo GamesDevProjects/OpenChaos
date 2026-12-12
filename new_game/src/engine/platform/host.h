@@ -40,4 +40,11 @@ void host_process_pending_resize(void);
 // reading app_inactive.
 void host_on_focus_changed(bool focused);
 
+// Session-only CLI display overrides (--windowed, --fullscreen, --width, --height).
+// Parsed in HOST_run() before SetupHost/OpenDisplay; never persisted to config.
+bool HOST_cli_fullscreen(bool config_default);
+int HOST_cli_windowed_width(int config_default);
+int HOST_cli_windowed_height(int config_default);
+bool HOST_cli_has_display_override(void);
+
 #endif // ENGINE_PLATFORM_HOST_H

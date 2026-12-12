@@ -118,6 +118,9 @@ void FONT2D_init(SLONG font_id)
     CBYTE fname[256];
     font2d_data = MemAlloc(sizeof(TGA_Pixel) * 256 * 256);
     ASSERT(font2d_data != NULL);
+    if (!font2d_data)
+        return;
+    memset(font2d_data, 0, sizeof(TGA_Pixel) * 256 * 256);
 
     sprintf(fname, "%s%s", TEXTURE_EXTRA_DIR, "multifontPC.tga");
 
@@ -126,6 +129,11 @@ void FONT2D_init(SLONG font_id)
     ASSERT(ti.valid);
     ASSERT(ti.width == 256);
     ASSERT(ti.height == 256);
+    if (!ti.valid || ti.width != 256 || ti.height != 256) {
+        MemFree(font2d_data);
+        font2d_data = NULL;
+        return;
+    }
 
 // uc_orig: FONT2D_NUM_BASELINES (fallen/DDEngine/Source/font2d.cpp)
 #define FONT2D_NUM_BASELINES 8
@@ -146,6 +154,8 @@ void FONT2D_init(SLONG font_id)
                 x = 0;
                 line += 1;
                 if (!WITHIN(line, 0, FONT2D_NUM_BASELINES - 1)) {
+                    MemFree(font2d_data);
+                    font2d_data = NULL;
                     return;
                 }
                 y = baseline[line];
@@ -157,7 +167,7 @@ void FONT2D_init(SLONG font_id)
 
         // Scan right to find where this glyph ends.
         x += 1;
-        while (FONT2D_found_data(x, y)) {
+        while (x < 256 && FONT2D_found_data(x, y)) {
             x += 1;
         }
 

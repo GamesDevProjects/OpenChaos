@@ -13,7 +13,8 @@
 #include "engine/input/input_frame.h"
 
 #include <stdio.h>
-#include <string.h> // strncpy (assert message)
+#include <stdlib.h> // strtol
+#include <string.h> // strncpy, strcmp, strncmp
 #include <signal.h>
 #ifndef _WIN32
 #include <execinfo.h>
@@ -40,6 +41,82 @@ extern "C" void win_restore_accessibility_shortcuts(void);
 static inline void win_disable_accessibility_shortcuts(void) { }
 static inline void win_restore_accessibility_shortcuts(void) { }
 #endif
+
+// Session-only CLI display overrides (--windowed, --fullscreen, --width, --height).
+static int s_cli_fullscreen_override = -1; // -1=unset, 0=windowed, 1=fullscreen
+static int s_cli_width_override = 0; // 0=unset
+static int s_cli_height_override = 0; // 0=unset
+
+static int parse_cli_dim(const char* val, const char* flag_name)
+{
+    if (!val || !val[0]) {
+        fprintf(stderr, "CLI: %s requires a positive integer pixel size\n", flag_name);
+        return 0;
+    }
+    char* end = NULL;
+    long v = strtol(val, &end, 10);
+    if (!end || *end != '\0' || v < 320 || v > 16384) {
+        fprintf(stderr, "CLI: ignoring invalid %s value '%s' (expected 320..16384)\n", flag_name, val);
+        return 0;
+    }
+    return (int)v;
+}
+
+static void parse_display_cli(int argc, char* argv[])
+{
+    s_cli_fullscreen_override = -1;
+    s_cli_width_override = 0;
+    s_cli_height_override = 0;
+    if (argc <= 1 || !argv)
+        return;
+
+    for (int i = 1; i < argc; i++) {
+        const char* arg = argv[i];
+        if (!arg)
+            continue;
+        if (strcmp(arg, "--windowed") == 0) {
+            s_cli_fullscreen_override = 0;
+        } else if (strcmp(arg, "--fullscreen") == 0) {
+            s_cli_fullscreen_override = 1;
+        } else if (strcmp(arg, "--width") == 0) {
+            int w = parse_cli_dim((i + 1 < argc) ? argv[++i] : "", "--width");
+            if (w > 0)
+                s_cli_width_override = w;
+        } else if (strncmp(arg, "--width=", 8) == 0) {
+            int w = parse_cli_dim(arg + 8, "--width");
+            if (w > 0)
+                s_cli_width_override = w;
+        } else if (strcmp(arg, "--height") == 0) {
+            int h = parse_cli_dim((i + 1 < argc) ? argv[++i] : "", "--height");
+            if (h > 0)
+                s_cli_height_override = h;
+        } else if (strncmp(arg, "--height=", 9) == 0) {
+            int h = parse_cli_dim(arg + 9, "--height");
+            if (h > 0)
+                s_cli_height_override = h;
+        }
+    }
+}
+
+bool HOST_cli_fullscreen(bool config_default)
+{
+    return (s_cli_fullscreen_override >= 0) ? (s_cli_fullscreen_override != 0) : config_default;
+}
+
+int HOST_cli_windowed_width(int config_default)
+{
+    return (s_cli_width_override > 0) ? s_cli_width_override : config_default;
+}
+
+int HOST_cli_windowed_height(int config_default)
+{
+    return (s_cli_height_override > 0) ? s_cli_height_override : config_default;
+}
+
+bool HOST_cli_has_display_override(void)
+{
+    return (s_cli_fullscreen_override >= 0) || (s_cli_width_override > 0) || (s_cli_height_override > 0);
+}
 
 // ---------------------------------------------------------------------------
 // SDL3 event callbacks
@@ -150,7 +227,7 @@ void host_process_pending_resize(void)
     ge_resize_display();
     s_resize_pending = false;
 
-    if (!ge_is_fullscreen()) {
+    if (!ge_is_fullscreen() && !HOST_cli_has_display_override()) {
         bool maximized = sdl3_window_is_maximized();
         OC_CONFIG_set_int("video", "windowed_maximized", maximized ? 1 : 0);
         if (!maximized) {
@@ -229,15 +306,17 @@ BOOL SetupHost(ULONG flags)
     }
 
     // Create the SDL3 window (hidden until GL context is ready).
-    bool fullscreen = OC_CONFIG_get_int("video", "fullscreen", 0) != 0;
+    const bool fullscreen = HOST_cli_fullscreen(OC_CONFIG_get_int("video", "fullscreen", 0) != 0);
+    const int win_w = HOST_cli_windowed_width(OC_CONFIG_get_int("video", "windowed_width", 640));
+    const int win_h = HOST_cli_windowed_height(OC_CONFIG_get_int("video", "windowed_height", 480));
     if (!sdl3_window_create("OpenChaos v" OPENCHAOS_VERSION,
-            OC_CONFIG_get_int("video", "windowed_width", 640),
-            OC_CONFIG_get_int("video", "windowed_height", 480),
+            win_w,
+            win_h,
             fullscreen)) {
         return UC_FALSE;
     }
 
-    if (!fullscreen && OC_CONFIG_get_int("video", "windowed_maximized", 0))
+    if (!fullscreen && !HOST_cli_has_display_override() && OC_CONFIG_get_int("video", "windowed_maximized", 0))
         sdl3_window_maximize();
 
     // Set initial display rect from window position.
@@ -605,6 +684,7 @@ int HOST_run(int argc_in, char* argv_in[])
     // it on every alt-tab back. Restored on focus loss and on all exit paths.
     win_disable_accessibility_shortcuts();
 
+    parse_display_cli(argc_in, argv_in);
     init_best_found();
 
     return MF_main((UWORD)argc_in, argv_in);

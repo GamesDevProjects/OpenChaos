@@ -1,4 +1,5 @@
 #include "engine/graphics/lighting/crinkle.h"
+#include "assets/formats/tga.h" // ReadTGAClumpEntry
 #include "engine/platform/uc_common.h"
 #include <math.h>
 
@@ -94,7 +95,7 @@ CRINKLE_Handle CRINKLE_read_bin(FileClump* tclump, int id)
 {
     int ii;
 
-    UBYTE* buffer = tclump->Read(id);
+    UBYTE* buffer = tclump ? tclump->Read(id) : ReadTGAClumpEntry((ULONG)id);
     if (!buffer)
         return NULL;
 
