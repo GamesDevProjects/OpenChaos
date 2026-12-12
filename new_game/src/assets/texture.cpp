@@ -322,7 +322,7 @@ void TEXTURE_initialise_clumping(CBYTE* fname_level)
         OpenTGAClump(filename, TEXTURE_MAX_TEXTURES + 64 * 8, !TEXTURE_create_clump);
         IndividualTextures = false;
         SetLastClumpfile(filename, TEXTURE_MAX_TEXTURES + 64 * 8);
-    } else if (OpenFallbackTGAClump(ELEV_fname_map)) {
+    } else if (OpenFallbackTGAClump(ELEV_fname_map, TEXTURE_set)) {
         IndividualTextures = false;
         SetLastClumpfile("", 0);
     } else {

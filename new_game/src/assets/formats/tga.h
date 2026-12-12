@@ -53,9 +53,10 @@ void OpenTGAClump(const char* clumpfn, size_t maxid, bool readonly);
 // Open a read-only multi-clump fallback index across all available clumps/*.txc
 // archives when a level has no dedicated clumps/<leaf>.txc (e.g. cut/hidden
 // levels or custom maps using vanilla textures). Prioritizes clumps matching
-// `preferred_map_name` (same .iam world texture set), then frontend.txc, then
-// remaining clumps. Returns true if at least one entry was indexed.
-bool OpenFallbackTGAClump(const char* preferred_map_name = nullptr);
+// `preferred_map_name` (exact .iam), then clumps matching `preferred_texture_set`
+// (same world<N> tileset), then frontend.txc, then remaining clumps.
+// Returns true if at least one entry was indexed.
+bool OpenFallbackTGAClump(const char* preferred_map_name = nullptr, SLONG preferred_texture_set = -1);
 
 // Read a raw entry by id from the active primary clump or fallback multi-clump
 // index. Returns heap-allocated buffer (delete[] by caller) or NULL.

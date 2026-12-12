@@ -47,7 +47,7 @@ static int s_cli_fullscreen_override = -1; // -1=unset, 0=windowed, 1=fullscreen
 static int s_cli_width_override = 0; // 0=unset
 static int s_cli_height_override = 0; // 0=unset
 
-static int parse_cli_dim(const char* val, const char* flag_name)
+static int parse_cli_dim(const char* val, const char* flag_name, int min_val)
 {
     if (!val || !val[0]) {
         fprintf(stderr, "CLI: %s requires a positive integer pixel size\n", flag_name);
@@ -55,8 +55,8 @@ static int parse_cli_dim(const char* val, const char* flag_name)
     }
     char* end = NULL;
     long v = strtol(val, &end, 10);
-    if (!end || *end != '\0' || v < 320 || v > 16384) {
-        fprintf(stderr, "CLI: ignoring invalid %s value '%s' (expected 320..16384)\n", flag_name, val);
+    if (!end || *end != '\0' || v < min_val || v > 16384) {
+        fprintf(stderr, "CLI: ignoring invalid %s value '%s' (expected %d..16384)\n", flag_name, val, min_val);
         return 0;
     }
     return (int)v;
@@ -79,19 +79,19 @@ static void parse_display_cli(int argc, char* argv[])
         } else if (strcmp(arg, "--fullscreen") == 0) {
             s_cli_fullscreen_override = 1;
         } else if (strcmp(arg, "--width") == 0) {
-            int w = parse_cli_dim((i + 1 < argc) ? argv[++i] : "", "--width");
+            int w = parse_cli_dim((i + 1 < argc) ? argv[++i] : "", "--width", 320);
             if (w > 0)
                 s_cli_width_override = w;
         } else if (strncmp(arg, "--width=", 8) == 0) {
-            int w = parse_cli_dim(arg + 8, "--width");
+            int w = parse_cli_dim(arg + 8, "--width", 320);
             if (w > 0)
                 s_cli_width_override = w;
         } else if (strcmp(arg, "--height") == 0) {
-            int h = parse_cli_dim((i + 1 < argc) ? argv[++i] : "", "--height");
+            int h = parse_cli_dim((i + 1 < argc) ? argv[++i] : "", "--height", 240);
             if (h > 0)
                 s_cli_height_override = h;
         } else if (strncmp(arg, "--height=", 9) == 0) {
-            int h = parse_cli_dim(arg + 9, "--height");
+            int h = parse_cli_dim(arg + 9, "--height", 240);
             if (h > 0)
                 s_cli_height_override = h;
         }

@@ -20,11 +20,14 @@ namespace {
 constexpr ULONG FALLBACK_CLUMP_MAX_ID_CAP = 65536u;
 // Offset of MapName[_MAX_PATH] in a .ucm file: version(4) + flags(4) + Brief(260) + Light(260).
 constexpr long UCM_MAPNAME_OFFSET = 4 + 4 + 260 + 260;
+// Trailing psx_textures_xy payload in save_type >= 25 .iam files (level_loader.cpp:374).
+constexpr long IAM_PSX_TEXTURES_BYTES = 2 * 200 * 5;
 
 struct ClumpCatalogFile {
     std::string path;
     std::string stem_lower;
     std::string map_name_lower;
+    SLONG texture_set = -1;
     ULONG max_id = 0;
     std::vector<uint32_t> offsets;
     std::vector<uint32_t> lengths;
@@ -68,23 +71,87 @@ static std::string to_lower_norm_path(const char* raw)
     return s;
 }
 
+// Open a retail game file directly via USERDATA_root() or cwd, deliberately
+// bypassing MF_Fopen / EXTRA_MISSIONS_resolve_asset so an active custom pack
+// cannot pollute the session-cached retail clump catalog.
+static FILE* open_retail_file(const std::string& rel_path)
+{
+    if (rel_path.empty())
+        return nullptr;
+    const char* user_root = USERDATA_root();
+    if (user_root && user_root[0]) {
+        const std::string u = std::string(user_root) + rel_path;
+        FILE* f = fopen_ci(u.c_str(), "rb");
+        if (f)
+            return f;
+    }
+    return fopen_ci(rel_path.c_str(), "rb");
+}
+
 static std::string probe_ucm_map_name_lower(const std::string& stem_lower)
 {
     if (stem_lower.empty() || stem_lower == "frontend")
         return {};
-    char ucm_path[256];
-    snprintf(ucm_path, sizeof(ucm_path), "levels/%s.ucm", stem_lower.c_str());
-    FILE* f = MF_Fopen(ucm_path, "rb");
+    const std::string ucm_path = std::string("levels/") + stem_lower + ".ucm";
+    FILE* f = open_retail_file(ucm_path);
     if (!f)
         return {};
     char map_buf[260] = {};
     bool ok = (fseek(f, UCM_MAPNAME_OFFSET, SEEK_SET) == 0)
         && (fread(map_buf, 1, sizeof(map_buf), f) == sizeof(map_buf));
-    MF_Fclose(f);
+    fclose(f);
     if (!ok)
         return {};
     map_buf[sizeof(map_buf) - 1] = '\0';
     return to_lower_norm_path(map_buf);
+}
+
+// Probe the world texture_set (0..21) from a retail .iam map file using the
+// exact tail layout from load_game_map() (level_loader.cpp:343-376):
+//   save_type < 20 : implicit texture_set = 1
+//   20 <= save_type <= 24 : 4-byte SLONG texture_set at file_size - 4
+//   save_type >= 25 : 4-byte SLONG texture_set at file_size - 4 - 2000
+//                     (followed only by psx_textures_xy[2*200*5]).
+// Returns -1 if unreadable, truncated, or out of [0, 21].
+static SLONG probe_iam_texture_set(const std::string& map_name_lower)
+{
+    if (map_name_lower.empty()
+        || map_name_lower[0] == '/'
+        || map_name_lower.find(':') != std::string::npos
+        || map_name_lower.find("..") != std::string::npos) {
+        return -1;
+    }
+
+    FILE* f = open_retail_file(map_name_lower);
+    if (!f && map_name_lower.compare(0, 5, "data/") != 0)
+        f = open_retail_file(std::string("data/") + map_name_lower);
+    if (!f)
+        return -1;
+
+    SLONG result = -1;
+    if (fseek(f, 0, SEEK_END) == 0) {
+        const long fsize = ftell(f);
+        SLONG save_type = 0;
+        if (fsize >= (long)sizeof(SLONG)
+            && fseek(f, 0, SEEK_SET) == 0
+            && fread(&save_type, sizeof(SLONG), 1, f) == 1) {
+            if (save_type < 20) {
+                result = 1;
+            } else {
+                const long tail_bytes = (save_type >= 25)
+                    ? ((long)sizeof(SLONG) + IAM_PSX_TEXTURES_BYTES)
+                    : (long)sizeof(SLONG);
+                if (fsize >= (long)sizeof(SLONG) + tail_bytes
+                    && fseek(f, fsize - tail_bytes, SEEK_SET) == 0) {
+                    SLONG ts = -1;
+                    if (fread(&ts, sizeof(SLONG), 1, f) == 1 && ts >= 0 && ts <= 21)
+                        result = ts;
+                }
+            }
+        }
+    }
+    fclose(f);
+    return result;
 }
 
 static void scan_clumps_dir(const std::filesystem::path& dir, std::vector<std::string>& seen_stems)
@@ -169,6 +236,7 @@ static void scan_clumps_dir(const std::filesystem::path& dir, std::vector<std::s
         }
 
         entry.map_name_lower = probe_ucm_map_name_lower(stem);
+        entry.texture_set = probe_iam_texture_set(entry.map_name_lower);
         seen_stems.push_back(stem);
         s_catalog.push_back(std::move(entry));
     }
@@ -238,7 +306,7 @@ void OpenTGAClump(const char* clumpfn, size_t maxid, bool readonly)
     tclump = new FileClump(clumpfn, maxid, readonly);
 }
 
-bool OpenFallbackTGAClump(const char* preferred_map_name)
+bool OpenFallbackTGAClump(const char* preferred_map_name, SLONG preferred_texture_set)
 {
     if (!init_convert) {
         TGA_make_conversion_tables();
@@ -258,10 +326,19 @@ bool OpenFallbackTGAClump(const char* preferred_map_name)
 
     const std::string want_map = to_lower_norm_path(preferred_map_name);
 
-    // Pass 1: clumps whose level shares the exact same .iam map (same world texture set).
+    // Pass 1: clumps whose level shares the exact same .iam map.
     if (!want_map.empty()) {
         for (size_t i = 0; i < s_catalog.size(); i++) {
             if (!s_catalog[i].map_name_lower.empty() && s_catalog[i].map_name_lower == want_map)
+                merge_catalog_file((int)i);
+        }
+    }
+
+    // Pass 1.5: clumps sharing the same world<N> texture_set (so building facades,
+    // ground tiles, interiors, and sky match even on unshared .iam maps).
+    if (preferred_texture_set >= 0) {
+        for (size_t i = 0; i < s_catalog.size(); i++) {
+            if (s_catalog[i].texture_set == preferred_texture_set)
                 merge_catalog_file((int)i);
         }
     }

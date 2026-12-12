@@ -138,6 +138,7 @@ CRINKLE_Handle CRINKLE_read_bin(FileClump* tclump, int id)
         bptr += sizeof(*cf);
     }
 
+    delete[] buffer;
     return ans;
 }
 
