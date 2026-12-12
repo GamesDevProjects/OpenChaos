@@ -16,6 +16,7 @@
 #include "assets/sound_id.h"
 #include "debug_config.h" // OC_DEBUG_SOUND_DISABLED
 #include "localization/localization.h"
+#include "missions/extra_missions.h"
 
 // uc_orig: GetFullName (fallen/DDLibrary/Source/MFX.cpp)
 static char* GetFullName(char* fname);
@@ -711,7 +712,11 @@ static UBYTE PlayWave(UWORD channel_id, ULONG wave, ULONG flags, bool is3D, SLON
 // uc_orig: PlayTalk (fallen/DDLibrary/Source/MFX.cpp)
 static UBYTE PlayTalk(char* filename, SLONG x, SLONG y, SLONG z)
 {
+    char* orig = filename;
     filename = LOC_media(filename); // localization mod overlay
+    static char extra_talk_path[512];
+    if (filename == orig && EXTRA_MISSIONS_resolve_asset(filename, extra_talk_path, sizeof(extra_talk_path)))
+        filename = extra_talk_path;
     MFX_Voice* vptr = GetVoiceForWave(0, NumSamples, 0);
     if (!vptr) {
         return 0;

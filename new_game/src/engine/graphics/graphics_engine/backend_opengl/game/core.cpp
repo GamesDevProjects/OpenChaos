@@ -10,6 +10,7 @@
 #include "engine/graphics/graphics_engine/backend_opengl/postprocess/composition.h"
 #include "engine/graphics/graphics_engine/backend_opengl/postprocess/crt_effect.h"
 #include "engine/platform/uc_common.h"
+#include "engine/platform/host.h" // HOST_cli_fullscreen, HOST_cli_windowed_width/height
 #include "engine/platform/sdl3_bridge.h"
 #include "engine/io/file.h"
 #include "engine/io/oc_config.h"
@@ -3820,6 +3821,10 @@ SLONG OpenDisplay(ULONG width, ULONG height, ULONG depth, ULONG flags)
 
     DisplayBPP = 32; // OpenGL is always 32bpp.
 
+    const int req_w = HOST_cli_windowed_width(OC_CONFIG_get_int("video", "windowed_width", 640));
+    const int req_h = HOST_cli_windowed_height(OC_CONFIG_get_int("video", "windowed_height", 480));
+    const bool req_fs = HOST_cli_fullscreen(OC_CONFIG_get_int("video", "fullscreen", 0) != 0);
+
     // Print the resolved dimensions so it's obvious what the game is
     // actually rendering at vs. what the window presents. Useful when
     // HiDPI / render-scale / aspect-clamp math starts behaving unexpectedly.
@@ -3832,9 +3837,9 @@ SLONG OpenDisplay(ULONG width, ULONG height, ULONG depth, ULONG flags)
         "  after scale:        %dx%d pixels  [aspect %.3f]\n"
         "  aspect clamp:       [%.3f .. %.3f]  %s\n"
         "  scene FBO (game):   %dx%d pixels  [aspect %.3f]\n",
-        OC_CONFIG_get_int("video", "windowed_width", 640),
-        OC_CONFIG_get_int("video", "windowed_height", 480),
-        OC_CONFIG_get_int("video", "fullscreen", 0),
+        req_w,
+        req_h,
+        req_fs ? 1 : 0,
         logical_w, logical_h,
         phys_w, phys_h,
         (logical_w > 0) ? (float)phys_w / (float)logical_w : 0.0f,
@@ -3844,7 +3849,7 @@ SLONG OpenDisplay(ULONG width, ULONG height, ULONG depth, ULONG flags)
         clamped ? "APPLIED (outer bars)" : "within range",
         fbo_w, fbo_h, (double)((float)fbo_w / (float)fbo_h));
 
-    s_fullscreen = OC_CONFIG_get_int("video", "fullscreen", 0) != 0;
+    s_fullscreen = req_fs;
 
     // gl_context_get_width/height must return the render-target size
     // (wibble effect and ge_set_viewport's y-flip both rely on it).

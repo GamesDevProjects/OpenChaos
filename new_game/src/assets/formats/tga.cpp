@@ -1,8 +1,277 @@
 #include "assets/formats/tga.h"
 #include "assets/formats/tga_globals.h"
 #include "engine/io/file.h"
-#include "engine/io/user_data.h" // TGA_save writes to the user data folder
+#include "engine/io/user_data.h" // TGA_save writes to the user data folder, USERDATA_root
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace {
+
+// ---------------------------------------------------------------------------
+// Multi-clump read-only fallback index (used when a level has no dedicated
+// clumps/<leaf>.txc, e.g. cut/hidden .ucm levels and custom maps).
+// ---------------------------------------------------------------------------
+
+constexpr ULONG FALLBACK_CLUMP_MAX_ID_CAP = 65536u;
+// Offset of MapName[_MAX_PATH] in a .ucm file: version(4) + flags(4) + Brief(260) + Light(260).
+constexpr long UCM_MAPNAME_OFFSET = 4 + 4 + 260 + 260;
+// Trailing psx_textures_xy payload in save_type >= 25 .iam files (level_loader.cpp:374).
+constexpr long IAM_PSX_TEXTURES_BYTES = 2 * 200 * 5;
+
+struct ClumpCatalogFile {
+    std::string path;
+    std::string stem_lower;
+    std::string map_name_lower;
+    SLONG texture_set = -1;
+    ULONG max_id = 0;
+    std::vector<uint32_t> offsets;
+    std::vector<uint32_t> lengths;
+};
+
+struct FallbackClumpEntry {
+    int catalog_idx = -1;
+    uint32_t offset = 0;
+    uint32_t length = 0;
+};
+
+static bool s_catalog_built = false;
+static std::vector<ClumpCatalogFile> s_catalog;
+static bool s_fallback_active = false;
+static std::vector<FallbackClumpEntry> s_fallback_entries;
+static int s_fallback_open_idx = -1;
+static FILE* s_fallback_open_fd = nullptr;
+
+static void close_fallback_fd()
+{
+    if (s_fallback_open_fd) {
+        fclose(s_fallback_open_fd);
+        s_fallback_open_fd = nullptr;
+    }
+    s_fallback_open_idx = -1;
+}
+
+static std::string to_lower_norm_path(const char* raw)
+{
+    if (!raw || !raw[0])
+        return {};
+    std::string s(raw);
+    for (char& c : s) {
+        if (c == '\\')
+            c = '/';
+        else if (c >= 'A' && c <= 'Z')
+            c = (char)(c - 'A' + 'a');
+    }
+    while (s.size() >= 2 && s[0] == '.' && s[1] == '/')
+        s.erase(0, 2);
+    return s;
+}
+
+// Open a retail game file directly via USERDATA_root() or cwd, deliberately
+// bypassing MF_Fopen / EXTRA_MISSIONS_resolve_asset so an active custom pack
+// cannot pollute the session-cached retail clump catalog.
+static FILE* open_retail_file(const std::string& rel_path)
+{
+    if (rel_path.empty())
+        return nullptr;
+    const char* user_root = USERDATA_root();
+    if (user_root && user_root[0]) {
+        const std::string u = std::string(user_root) + rel_path;
+        FILE* f = fopen_ci(u.c_str(), "rb");
+        if (f)
+            return f;
+    }
+    return fopen_ci(rel_path.c_str(), "rb");
+}
+
+static std::string probe_ucm_map_name_lower(const std::string& stem_lower)
+{
+    if (stem_lower.empty() || stem_lower == "frontend")
+        return {};
+    const std::string ucm_path = std::string("levels/") + stem_lower + ".ucm";
+    FILE* f = open_retail_file(ucm_path);
+    if (!f)
+        return {};
+    char map_buf[260] = {};
+    bool ok = (fseek(f, UCM_MAPNAME_OFFSET, SEEK_SET) == 0)
+        && (fread(map_buf, 1, sizeof(map_buf), f) == sizeof(map_buf));
+    fclose(f);
+    if (!ok)
+        return {};
+    map_buf[sizeof(map_buf) - 1] = '\0';
+    return to_lower_norm_path(map_buf);
+}
+
+// Probe the world texture_set (0..21) from a retail .iam map file using the
+// exact tail layout from load_game_map() (level_loader.cpp:343-376):
+//   save_type < 20 : implicit texture_set = 1
+//   20 <= save_type <= 24 : 4-byte SLONG texture_set at file_size - 4
+//   save_type >= 25 : 4-byte SLONG texture_set at file_size - 4 - 2000
+//                     (followed only by psx_textures_xy[2*200*5]).
+// Returns -1 if unreadable, truncated, or out of [0, 21].
+static SLONG probe_iam_texture_set(const std::string& map_name_lower)
+{
+    if (map_name_lower.empty()
+        || map_name_lower[0] == '/'
+        || map_name_lower.find(':') != std::string::npos
+        || map_name_lower.find("..") != std::string::npos) {
+        return -1;
+    }
+
+    FILE* f = open_retail_file(map_name_lower);
+    if (!f && map_name_lower.compare(0, 5, "data/") != 0)
+        f = open_retail_file(std::string("data/") + map_name_lower);
+    if (!f)
+        return -1;
+
+    SLONG result = -1;
+    if (fseek(f, 0, SEEK_END) == 0) {
+        const long fsize = ftell(f);
+        SLONG save_type = 0;
+        if (fsize >= (long)sizeof(SLONG)
+            && fseek(f, 0, SEEK_SET) == 0
+            && fread(&save_type, sizeof(SLONG), 1, f) == 1) {
+            if (save_type < 20) {
+                result = 1;
+            } else {
+                const long tail_bytes = (save_type >= 25)
+                    ? ((long)sizeof(SLONG) + IAM_PSX_TEXTURES_BYTES)
+                    : (long)sizeof(SLONG);
+                if (fsize >= (long)sizeof(SLONG) + tail_bytes
+                    && fseek(f, fsize - tail_bytes, SEEK_SET) == 0) {
+                    SLONG ts = -1;
+                    if (fread(&ts, sizeof(SLONG), 1, f) == 1 && ts >= 0 && ts <= 21)
+                        result = ts;
+                }
+            }
+        }
+    }
+    fclose(f);
+    return result;
+}
+
+static void scan_clumps_dir(const std::filesystem::path& dir, std::vector<std::string>& seen_stems)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec))
+        return;
+
+    std::vector<fs::path> files;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code ec2;
+        if (!it->is_regular_file(ec2))
+            continue;
+        const std::u8string u8 = it->path().filename().u8string();
+        std::string fname((const char*)u8.data(), u8.size());
+        if (fname.size() <= 4)
+            continue;
+        std::string lower = to_lower_norm_path(fname.c_str());
+        if (lower.compare(lower.size() - 4, 4, ".txc") != 0)
+            continue;
+        files.push_back(it->path());
+    }
+    std::sort(files.begin(), files.end());
+
+    for (const fs::path& fp : files) {
+        const std::u8string fn_u8 = fp.filename().u8string();
+        std::string fn((const char*)fn_u8.data(), fn_u8.size());
+        std::string stem = to_lower_norm_path(fn.substr(0, fn.size() - 4).c_str());
+        if (std::find(seen_stems.begin(), seen_stems.end(), stem) != seen_stems.end())
+            continue;
+
+        const std::u8string full_u8 = fp.generic_u8string();
+        std::string full_path((const char*)full_u8.data(), full_u8.size());
+
+        FILE* f = fopen_ci(full_path.c_str(), "rb");
+        if (!f)
+            continue;
+        if (fseek(f, 0, SEEK_END) != 0) {
+            fclose(f);
+            continue;
+        }
+        const long fsize = ftell(f);
+        if (fsize < (long)sizeof(ULONG) || fseek(f, 0, SEEK_SET) != 0) {
+            fclose(f);
+            continue;
+        }
+
+        ULONG max_id = 0;
+        if (fread(&max_id, sizeof(ULONG), 1, f) != 1 || max_id == 0 || max_id > FALLBACK_CLUMP_MAX_ID_CAP) {
+            fclose(f);
+            continue;
+        }
+
+        const uint64_t header_bytes = sizeof(ULONG) + 2ull * (uint64_t)max_id * sizeof(uint32_t);
+        if ((uint64_t)fsize < header_bytes) {
+            fclose(f);
+            continue;
+        }
+
+        ClumpCatalogFile entry;
+        entry.path = std::move(full_path);
+        entry.stem_lower = stem;
+        entry.max_id = max_id;
+        entry.offsets.resize(max_id);
+        entry.lengths.resize(max_id);
+
+        const bool read_ok = (fread(entry.offsets.data(), sizeof(uint32_t), max_id, f) == max_id)
+            && (fread(entry.lengths.data(), sizeof(uint32_t), max_id, f) == max_id);
+        fclose(f);
+        if (!read_ok)
+            continue;
+
+        // Sanitize out-of-bounds offset/length pairs.
+        for (ULONG i = 0; i < max_id; i++) {
+            const uint64_t off = entry.offsets[i];
+            const uint64_t len = entry.lengths[i];
+            if (off == 0 || len == 0 || off + len > (uint64_t)fsize) {
+                entry.offsets[i] = 0;
+                entry.lengths[i] = 0;
+            }
+        }
+
+        entry.map_name_lower = probe_ucm_map_name_lower(stem);
+        entry.texture_set = probe_iam_texture_set(entry.map_name_lower);
+        seen_stems.push_back(stem);
+        s_catalog.push_back(std::move(entry));
+    }
+}
+
+static void ensure_clump_catalog()
+{
+    if (s_catalog_built)
+        return;
+    s_catalog_built = true;
+
+    std::vector<std::string> seen;
+    const char* user_root = USERDATA_root();
+    if (user_root && user_root[0]) {
+        const std::string u = std::string(user_root) + "clumps";
+        scan_clumps_dir(std::filesystem::path(std::u8string((const char8_t*)u.data(), u.size())), seen);
+    }
+    scan_clumps_dir(std::filesystem::path("clumps"), seen);
+}
+
+static void merge_catalog_file(int catalog_idx)
+{
+    const ClumpCatalogFile& cf = s_catalog[(size_t)catalog_idx];
+    if (s_fallback_entries.size() < cf.max_id)
+        s_fallback_entries.resize(cf.max_id);
+    for (ULONG i = 0; i < cf.max_id; i++) {
+        if (s_fallback_entries[i].length == 0 && cf.offsets[i] != 0 && cf.lengths[i] != 0) {
+            s_fallback_entries[i].catalog_idx = catalog_idx;
+            s_fallback_entries[i].offset = cf.offsets[i];
+            s_fallback_entries[i].length = cf.lengths[i];
+        }
+    }
+}
+
+} // namespace
 
 // Forward declarations.
 // uc_orig: TGA_load_from_file (fallen/DDLibrary/Source/Tga.cpp)
@@ -26,6 +295,9 @@ void OpenTGAClump(const char* clumpfn, size_t maxid, bool readonly)
         init_convert = true;
     }
 
+    s_fallback_active = false;
+    close_fallback_fd();
+
     delete tclump;
     tclump = NULL;
 
@@ -34,10 +306,101 @@ void OpenTGAClump(const char* clumpfn, size_t maxid, bool readonly)
     tclump = new FileClump(clumpfn, maxid, readonly);
 }
 
+bool OpenFallbackTGAClump(const char* preferred_map_name, SLONG preferred_texture_set)
+{
+    if (!init_convert) {
+        TGA_make_conversion_tables();
+        init_convert = true;
+    }
+
+    delete tclump;
+    tclump = NULL;
+    writing = false;
+    close_fallback_fd();
+    s_fallback_entries.clear();
+    s_fallback_active = false;
+
+    ensure_clump_catalog();
+    if (s_catalog.empty())
+        return false;
+
+    const std::string want_map = to_lower_norm_path(preferred_map_name);
+
+    // Pass 1: clumps whose level shares the exact same .iam map.
+    if (!want_map.empty()) {
+        for (size_t i = 0; i < s_catalog.size(); i++) {
+            if (!s_catalog[i].map_name_lower.empty() && s_catalog[i].map_name_lower == want_map)
+                merge_catalog_file((int)i);
+        }
+    }
+
+    // Pass 1.5: clumps sharing the same world<N> texture_set (so building facades,
+    // ground tiles, interiors, and sky match even on unshared .iam maps).
+    if (preferred_texture_set >= 0) {
+        for (size_t i = 0; i < s_catalog.size(); i++) {
+            if (s_catalog[i].texture_set == preferred_texture_set)
+                merge_catalog_file((int)i);
+        }
+    }
+
+    // Pass 2: frontend.txc (shared UI, fonts, and engine assets).
+    for (size_t i = 0; i < s_catalog.size(); i++) {
+        if (s_catalog[i].stem_lower == "frontend")
+            merge_catalog_file((int)i);
+    }
+
+    // Pass 3: remaining retail clumps in alphabetical order to cover every page ID.
+    for (size_t i = 0; i < s_catalog.size(); i++) {
+        merge_catalog_file((int)i);
+    }
+
+    for (const FallbackClumpEntry& e : s_fallback_entries) {
+        if (e.length > 0) {
+            s_fallback_active = true;
+            break;
+        }
+    }
+    return s_fallback_active;
+}
+
+UBYTE* ReadTGAClumpEntry(ULONG id)
+{
+    if (tclump)
+        return tclump->Read(id);
+    if (!s_fallback_active || id >= s_fallback_entries.size())
+        return NULL;
+
+    const FallbackClumpEntry& e = s_fallback_entries[id];
+    if (e.length == 0 || e.catalog_idx < 0 || (size_t)e.catalog_idx >= s_catalog.size())
+        return NULL;
+
+    if (s_fallback_open_idx != e.catalog_idx || !s_fallback_open_fd) {
+        close_fallback_fd();
+        s_fallback_open_fd = fopen_ci(s_catalog[(size_t)e.catalog_idx].path.c_str(), "rb");
+        if (!s_fallback_open_fd)
+            return NULL;
+        s_fallback_open_idx = e.catalog_idx;
+    }
+
+    // +2 zero-padding matches FileClump::Read for ReadSquished's trailing bit-stream read.
+    UBYTE* buffer = new UBYTE[(size_t)e.length + 2]();
+    if (!buffer)
+        return NULL;
+
+    if (fseek(s_fallback_open_fd, (long)e.offset, SEEK_SET) != 0
+        || fread(buffer, 1, e.length, s_fallback_open_fd) != e.length) {
+        delete[] buffer;
+        return NULL;
+    }
+    return buffer;
+}
+
 // Free the active texture clump.
 // uc_orig: CloseTGAClump (fallen/DDLibrary/Source/Tga.cpp)
 void CloseTGAClump()
 {
+    s_fallback_active = false;
+    close_fallback_fd();
     delete tclump;
     tclump = NULL;
 }
@@ -82,8 +445,12 @@ bool DoesTGAExist(const char* filename, ULONG id)
             return true;
         }
         return false;
-    } else {
+    } else if (tclump) {
         return tclump->Exists(id);
+    } else if (s_fallback_active) {
+        return id < s_fallback_entries.size() && s_fallback_entries[id].length > 0;
+    } else {
+        return false;
     }
 }
 
@@ -91,7 +458,8 @@ bool DoesTGAExist(const char* filename, ULONG id)
 // uc_orig: TGA_load (fallen/DDLibrary/Source/Tga.cpp)
 TGA_Info TGA_load(const CBYTE* file, SLONG max_width, SLONG max_height, TGA_Pixel* data, ULONG id, BOOL bCanShrink)
 {
-    if (!tclump || (id == -1)) {
+    const bool has_clump = (tclump != NULL) || s_fallback_active;
+    if (!has_clump || (id == (ULONG)-1)) {
         // read directly from file
         return TGA_load_from_file(file, max_width, max_height, data, bCanShrink);
     }
@@ -373,7 +741,7 @@ static void WriteSquished(UWORD* buffer, size_t nwords, ULONG id)
 // uc_orig: ReadSquished (fallen/DDLibrary/Source/Tga.cpp)
 static UBYTE* ReadSquished(ULONG id)
 {
-    UBYTE* buffer = tclump->Read(id);
+    UBYTE* buffer = ReadTGAClumpEntry(id);
     if (!buffer)
         return NULL;
 
@@ -515,7 +883,7 @@ static TGA_Info TGA_read_compressed(TGA_Pixel* data, ULONG id, SLONG max_width, 
 
     ti.valid = 0;
 
-    if (!tclump->Exists(id))
+    if (!DoesTGAExist("", id))
         return ti;
 
     UBYTE* buffer = ReadSquished(id);

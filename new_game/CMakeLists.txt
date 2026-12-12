@@ -581,6 +581,9 @@ set(SOURCES_NEW
     src/missions/save.cpp
     src/missions/save_globals.cpp
     src/missions/quicksave.cpp
+    src/missions/extra_missions.cpp
+    src/missions/extra_missions_ucm.cpp
+    src/missions/extra_missions_ui.cpp
 
     # === Localization mods ===
     src/localization/localization.cpp

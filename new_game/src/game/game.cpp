@@ -32,6 +32,7 @@
 #include "ui/menus/widget.h"
 #include "missions/memory.h" // MEMORY_quick_init, init_memory
 #include "missions/quicksave.h" // QUICKSAVE_apply_pending, QUICKSAVE_clear_pending
+#include "missions/extra_missions.h" // EXTRA_MISSIONS_is_active, EXTRA_MISSIONS_on_level_lost
 #include "camera/fc.h"
 #include "camera/fc_globals.h"
 #include "engine/core/math.h" // SIN/COS for the DIRT virtual-focus point
@@ -274,7 +275,7 @@ void game_startup(void)
 
     // Play intro FMV (Eidos, Mucky Foot, intro) — skippable, respects play_movie config.
     // Must be after gamepad_init so DualSense is initialized for skip.
-    {
+    if (!EXTRA_MISSIONS_cli_pending()) {
         extern void video_play_intro(void);
         video_play_intro();
     }
@@ -1644,7 +1645,7 @@ round_again:;
 
         game_fini();
 
-        if (GAME_STATE == GS_LEVEL_WON) {
+        if (GAME_STATE == GS_LEVEL_WON && !EXTRA_MISSIONS_is_active()) {
 
             if (strstr(ELEV_fname_level, "park2.ucm")) {
                 // MIB introduction cutscene after park2 mission.
@@ -1771,6 +1772,8 @@ round_again:;
     }
 
     NET_PERSON(0) = NULL;
+    if (EXTRA_MISSIONS_on_level_lost())
+        return 0;
 
     return 1;
 }

@@ -1,6 +1,7 @@
 #include "engine/io/file.h"
 #include "engine/io/file_globals.h"
 #include "engine/io/user_data.h"
+#include "missions/extra_missions.h"
 
 #include <cstring>
 #include <cstdio>
@@ -170,6 +171,10 @@ static bool MakeUserPathName(const char* rel, char* out, size_t out_size)
 // Overlay read: exists if the file is present in the user folder OR the game folder.
 BOOL FileExists(CBYTE* file_name)
 {
+    char extra_path[512];
+    if (EXTRA_MISSIONS_resolve_asset(file_name, extra_path, sizeof(extra_path)))
+        return UC_TRUE;
+
     char upath[512];
     if (MakeUserPathName(file_name, upath, sizeof(upath))) {
         FILE* uf = fopen_ci(upath, "rb");
@@ -191,6 +196,13 @@ BOOL FileExists(CBYTE* file_name)
 // Overlay read: try the user folder first, then fall back to the game folder.
 MFFileHandle FileOpen(CBYTE* file_name)
 {
+    char extra_path[512];
+    if (EXTRA_MISSIONS_resolve_asset(file_name, extra_path, sizeof(extra_path))) {
+        FILE* ef = fopen_ci(extra_path, "rb");
+        if (ef)
+            return ef;
+    }
+
     char upath[512];
     if (MakeUserPathName(file_name, upath, sizeof(upath))) {
         FILE* uf = fopen_ci(upath, "rb");
@@ -349,6 +361,13 @@ FILE* MF_Fopen(const char* file_name, const char* mode)
         char wpath[512];
         USERDATA_resolve_write(file_name, wpath, sizeof(wpath));
         return fopen_ci(wpath, mode);
+    }
+
+    char extra_path[512];
+    if (EXTRA_MISSIONS_resolve_asset(file_name, extra_path, sizeof(extra_path))) {
+        FILE* ef = fopen_ci(extra_path, mode);
+        if (ef)
+            return ef;
     }
 
     char upath[512];

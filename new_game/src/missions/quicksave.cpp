@@ -17,6 +17,7 @@
 
 #include "missions/quicksave.h"
 #include "missions/quicksave_format.h"
+#include "missions/extra_missions.h"
 
 #include <cstdio>
 #include <cstring>
@@ -314,6 +315,9 @@ uint64_t qs_rebase(uint32_t age_ms, uint64_t now)
 void qs_level_tag(char out[QS_LEVEL_TAG_BYTES])
 {
     memset(out, 0, QS_LEVEL_TAG_BYTES);
+    if (EXTRA_MISSIONS_quicksave_tag(out, QS_LEVEL_TAG_BYTES)) {
+        return;
+    }
     const char* leaf = ELEV_fname_level;
     for (const char* p = ELEV_fname_level; *p; p++) {
         if (*p == '/' || *p == '\\') {
@@ -724,6 +728,9 @@ void qs_capture_campaign(QS_Campaign* c)
 // Mirror of FRONTEND_load_savegame (ui/frontend/frontend.cpp), same version gates.
 void qs_apply_campaign(const QS_Campaign& c)
 {
+    if (EXTRA_MISSIONS_is_active()) {
+        return;
+    }
     complete_point = c.complete_point;
     if (c.version) {
         the_game.DarciStrength = c.darci[0];
@@ -770,6 +777,9 @@ QS_CampaignRank qs_campaign_rank(const QS_Campaign& c)
 
 QS_CampaignMatch qs_campaign_compare(const QS_Campaign& saved)
 {
+    if (EXTRA_MISSIONS_is_active()) {
+        return QS_CAMPAIGN_SAME;
+    }
     QS_Campaign current;
     qs_capture_campaign(&current);
     if (memcmp(&current, &saved, sizeof(saved)) == 0) {
@@ -2705,6 +2715,9 @@ void qs_verify(const std::vector<uint8_t>& file, const std::vector<QS_Section>& 
     for (size_t si = 0; si < n; si++) {
         const QS_Section& fs = file_sections[si];
         const QS_Section& ls = live.sections[si];
+        if (EXTRA_MISSIONS_is_active() && strcmp(fs.name, "campaign") == 0) {
+            continue;
+        }
         uint32_t section_mismatches = 0;
         if (fs.bytes != ls.bytes) {
             fprintf(stderr, "QUICKSAVE verify: %s: %u bytes in the file, %u live\n", fs.name, fs.bytes, ls.bytes);
