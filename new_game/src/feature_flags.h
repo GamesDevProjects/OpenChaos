@@ -17,6 +17,7 @@ struct FeatureFlags {
     bool ext_in_mission_saves; // In-mission quick save/load (see docs/topics/in_mission_saves.md)
     bool ext_localization_mods; // Localization mods: translated text from localizations/<mod>/
     bool ext_extra_missions; // Extra Missions & Custom Campaign Packs (mission/<pack_id>/pack.json)
+    bool ext_dialogue_fixes; // Cutscene & dialogue fixes (voice holds, deferral, mission graph fixups)
 };
 
 extern FeatureFlags g_feature_flags;

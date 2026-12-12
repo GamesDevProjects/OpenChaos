@@ -1,6 +1,7 @@
 #include <ctype.h>
 #include "feature_flags.h"
 #include "missions/eway.h"
+#include "missions/dialogue_fixes.h"
 #include "engine/input/input_frame.h"
 
 #include "things/characters/person.h" // can_a_see_b, set_person_idle and other person functions used in this file
@@ -168,7 +169,13 @@ void EWAY_talk(ULONG waypoint)
 
     MFX_QUICK_wait();
 
-    MFX_QUICK_play(str);
+    SLONG played = MFX_QUICK_play(str);
+    if (!played) {
+        played = DIALOGUE_FIXES_play_talk_fallback(level, waypoint);
+    }
+    if (played) {
+        DIALOGUE_FIXES_on_voice_started();
+    }
     EWAY_conv_talk = 0;
 }
 
@@ -207,6 +214,9 @@ void EWAY_talk_conv(ULONG waypoint, SLONG conversation)
 
     Thing* speaker = TO_THING(EWAY_conv_person_a);
     EWAY_conv_talk = MFX_QUICK_play(str, speaker->WorldPos.X >> 8, speaker->WorldPos.Y >> 8, speaker->WorldPos.Z >> 8);
+    if (EWAY_conv_talk) {
+        DIALOGUE_FIXES_on_voice_started();
+    }
 }
 
 // Returns the message string at the given index (range-checked).
@@ -278,6 +288,7 @@ void EWAY_init()
     // cutscene tick. EWAY_conv_active was just set to FALSE so the timer
     // branch inside this helper is a no-op here.
     EWAY_reset_cutscene_voice_tail();
+    DIALOGUE_FIXES_init(&s_eway_voice_last_seen_ms);
 
     memset(EWAY_counter, 0, sizeof(UBYTE) * EWAY_MAX_COUNTERS);
 }
@@ -2395,7 +2406,9 @@ SLONG EWAY_evaluate_condition(EWAY_Way* ew, EWAY_Cond* ec, SLONG EWAY_sub_condit
         }
     }
 
-    if (ew->ed.type == EWAY_DO_MESSAGE && ans && !(ew->flag & EWAY_FLAG_ACTIVE)) {
+    if (g_feature_flags.ext_dialogue_fixes) {
+        DIALOGUE_FIXES_filter_message_trigger(ew, &ans);
+    } else if (ew->ed.type == EWAY_DO_MESSAGE && ans && !(ew->flag & EWAY_FLAG_ACTIVE)) {
         // If there is a voice playing, then delay the message triggering.
         if (!WITHIN(ew->ed.arg1, 0, EWAY_MAX_MESSES - 1)) {
             // Bad message...
@@ -2456,7 +2469,7 @@ SLONG EWAY_evaluate_condition(EWAY_Way* ew, EWAY_Cond* ec, SLONG EWAY_sub_condit
                 // of sight of each other, say) cut off every new voice line,
                 // each tick, for as long as it waited. Music plays on its own
                 // channel here, so there is nothing to stop.
-                if (MFX_QUICK_still_playing()) {
+                if (DIALOGUE_FIXES_should_defer_conversation(ew)) {
                     ans = UC_FALSE;
                 }
             }
@@ -2984,6 +2997,7 @@ void EWAY_process_camera(void)
 void EWAY_finish_conversation(void)
 {
     EWAY_conv_active = UC_FALSE;
+    DIALOGUE_FIXES_on_conv_finish();
 
     if (!EWAY_conv_ambient) {
         EWAY_cam_relinquish();
@@ -3630,6 +3644,7 @@ void EWAY_set_active(EWAY_Way* ew)
             EWAY_Way* ewk = &EWAY_way[ew->ed.arg1];
 
             ewk->flag |= EWAY_FLAG_DEAD;
+            DIALOGUE_FIXES_on_waypoint_reset(ewk);
 
             if (ewk->ec.type == EWAY_COND_COUNTDOWN_SEE) {
                 music_mode_override = 0;
@@ -3781,6 +3796,7 @@ void EWAY_set_active(EWAY_Way* ew)
                         // These waypoints are immune.
                     } else {
                         EWAY_way[i].flag |= EWAY_FLAG_DEAD;
+                        DIALOGUE_FIXES_on_waypoint_reset(&EWAY_way[i]);
                     }
                 }
             }
@@ -3818,6 +3834,7 @@ void EWAY_set_active(EWAY_Way* ew)
                 // Start the conversation.
                 EWAY_conv_active = UC_TRUE;
                 EWAY_conv_waypoint = ew - EWAY_way;
+                DIALOGUE_FIXES_on_conv_start(ew);
                 EWAY_conv_person_a = person_a;
                 EWAY_conv_person_b = person_b;
                 EWAY_conv_timer = 0;
@@ -3978,6 +3995,7 @@ void EWAY_set_active(EWAY_Way* ew)
                     }
 
                     ewr->flag &= ~(EWAY_FLAG_ACTIVE | EWAY_FLAG_DEAD | EWAY_FLAG_FINISHED);
+                    DIALOGUE_FIXES_on_waypoint_reset(ewr);
                 }
             }
         }
@@ -4194,6 +4212,8 @@ void EWAY_set_active(EWAY_Way* ew)
     default:
         break;
     }
+
+    DIALOGUE_FIXES_on_set_active(ew);
 }
 
 // Deactivates a waypoint: clears ACTIVE flag and runs any teardown actions
@@ -4202,6 +4222,7 @@ void EWAY_set_active(EWAY_Way* ew)
 void EWAY_set_inactive(EWAY_Way* ew)
 {
     ew->flag &= ~EWAY_FLAG_ACTIVE;
+    DIALOGUE_FIXES_on_set_inactive(ew);
 
     if (ew->ed.type == EWAY_DO_CONTROL_DOOR) {
         DOOR_shut(
@@ -4374,11 +4395,14 @@ void EWAY_process()
 
                     if (timer <= 0) {
                         timer = 0;
+                        EWAY_timer[ew->timer] = 0;
 
-                        EWAY_set_inactive(ew);
+                        if (!DIALOGUE_FIXES_should_hold_after_countdown(ew)) {
+                            EWAY_set_inactive(ew);
+                        }
+                    } else {
+                        EWAY_timer[ew->timer] = timer;
                     }
-
-                    EWAY_timer[ew->timer] = timer;
                 } else {
                     switch (ew->es.type) {
                     case EWAY_STAY_ALWAYS:
@@ -4389,10 +4413,12 @@ void EWAY_process()
 
                     case EWAY_STAY_WHILE:
 
-                        on = EWAY_evaluate_condition(ew, &ew->ec);
+                        if (!DIALOGUE_FIXES_should_hold_stay_while(ew)) {
+                            on = EWAY_evaluate_condition(ew, &ew->ec);
 
-                        if (!on) {
-                            EWAY_set_inactive(ew);
+                            if (!on) {
+                                EWAY_set_inactive(ew);
+                            }
                         }
 
                         break;

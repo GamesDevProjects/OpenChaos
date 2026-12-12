@@ -75,3 +75,15 @@ Translated game text from a mod folder `localizations/<name>/`, without replacin
 **Where in the code:** `new_game/src/localization/`, called by one-line hooks.
 
 **How to make a mod:** [docs/topics/localization_mods.md](docs/topics/localization_mods.md). Config key: [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md).
+
+---
+
+### `ext_dialogue_fixes` — Cutscene & dialogue fixes
+
+Restores broken and cut-off scripted cutscenes, conversations, and dialogue chains across campaign and custom missions without altering `EWAY_Way` layout or quicksave compatibility.
+
+**Behavior when enabled:** holds referenced `PERSON_USED + MESSAGE + STAY_WHILE` waypoints until both their display timer and voice line (plus 500 ms tail and grace ticks) finish; prevents dependent/overlapping conversations from cutting off active conversations; prevents same-tick cutscene message collapse and defers non-cutscene `STAY_ALWAYS` messages while speech is busy; holds the won/lost overlay delay timer during active foreground conversations; falls back to `./talk2/<level>.ucm <id>.wav` (e.g. `e3.ucm 66.wav`) when the primary file is absent; and applies guarded load-time mission graph fixups for `police2.ucm`, `mission2.ucm`, and `Gangorder2.ucm`.
+
+**Behavior when disabled:** all hooks are no-ops and waypoint/dialogue behaviour matches the pre-change engine.
+
+**Where in the code:** `new_game/src/missions/dialogue_fixes.h`, `dialogue_fixes.cpp`, called by compact hooks in `eway.cpp`, `elev.cpp`, and `gamemenu.cpp`.

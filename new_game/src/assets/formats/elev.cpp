@@ -13,6 +13,7 @@
 #include "game/action_map/act_bangunsnotgames.h" // ACT_BANG_SHOW_VERSION_KKEY
 
 #include "missions/eway.h"
+#include "missions/dialogue_fixes.h"
 #include "missions/mission.h"
 #include "engine/graphics/lighting/night.h"
 #include "engine/graphics/lighting/night_globals.h"
@@ -242,6 +243,8 @@ void ELEV_load_level(CBYTE* fname_level)
                     goto file_error;
 
                 if (event_point.Used) {
+                    DIALOGUE_FIXES_patch_event_point(fname_level, i, &event_point);
+
                     ecd.type = EWAY_COND_TRUE;
                     ecd.negate = (event_point.Flags >> 1) & 1;
                     ecd.arg1 = 0;
@@ -1395,6 +1398,8 @@ void ELEV_load_level(CBYTE* fname_level)
                         }
                     }
 
+                    DIALOGUE_FIXES_patch_loaded_cond(fname_level, i, &event_point, &ecd, &ecd2, &ed);
+
                     EWAY_create(
                         i,
                         ew_colour,
@@ -1410,6 +1415,8 @@ void ELEV_load_level(CBYTE* fname_level)
                         !(event_point.Flags & WPT_FLAGS_REFERENCED),
                         kludge_index,
                         event_point.Data[9]);
+
+                    DIALOGUE_FIXES_on_way_created(&event_point);
 
                 // Skip EWAY waypoint creation for EventPoints that directly place objects
                 // (barrels, spot effects, searchable obs).

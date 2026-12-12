@@ -584,6 +584,7 @@ set(SOURCES_NEW
     src/missions/extra_missions.cpp
     src/missions/extra_missions_ucm.cpp
     src/missions/extra_missions_ui.cpp
+    src/missions/dialogue_fixes.cpp
 
     # === Localization mods ===
     src/localization/localization.cpp

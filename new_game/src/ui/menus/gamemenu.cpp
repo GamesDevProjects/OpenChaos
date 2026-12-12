@@ -26,6 +26,7 @@
 #include "engine/input/input_frame.h"
 #include "engine/input/keyboard.h" // keyboard_key_up — synthesize release of menu-consumed keys
 #include "missions/eway.h" // EWAY_reset_cutscene_voice_tail on pause-resume
+#include "missions/dialogue_fixes.h"
 #include "game/action_map/act_menu.h" // ACT_MENU_*
 #include "localization/localization.h"
 
@@ -212,7 +213,7 @@ SLONG GAMEMENU_process()
     const SLONG GAMEMENU_WON_LOST_DELAY_MS = 2000;
 
     if (GAME_STATE & (GS_LEVEL_LOST | GS_LEVEL_WON)) {
-        if (MFX_QUICK_still_playing()) {
+        if (DIALOGUE_FIXES_hold_end_menu()) {
             // The end-of-mission voice line (e.g. the cop's radio sign-off) is
             // still playing — reset the countdown so the overlay always appears
             // a fixed delay AFTER the voice finishes, never cutting it off.
