@@ -166,6 +166,34 @@ void DIALOGUE_FIXES_patch_event_point(const char* fname_level, SLONG ep_index, E
             return;
         }
     }
+
+    // police4.ucm: post-argument WPT_ADJUST_ENEMY slots #7 and #10 set AI = PCOM_AI_ASSASIN (3)
+    // targeting each other (#91 <-> #92), but left Data[3] = 0 (PCOM_MOVE_STILL), sending the
+    // unarmed civilians into PCOM_AI_STATE_SNIPE instead of PCOM_MOVE_FOLLOW (Data[3] = 4).
+    if (oc_stricmp(leaf, "police4.ucm") == 0) {
+        if (ep_index == 7
+            && ep->WaypointType == WPT_ADJUST_ENEMY
+            && ep->TriggeredBy == TT_CONVERSATION_OVER
+            && ep->EPRef == 4
+            && ep->Data[3] == 0
+            && (ep->Data[5] & 0xffff) == 3
+            && ep->Data[6] == 91
+            && ep->Data[7] == 92) {
+            ep->Data[3] = 4; // PCOM_MOVE_FOLLOW - 1
+            return;
+        }
+        if (ep_index == 10
+            && ep->WaypointType == WPT_ADJUST_ENEMY
+            && ep->TriggeredBy == TT_CONVERSATION_OVER
+            && ep->EPRef == 4
+            && ep->Data[3] == 0
+            && (ep->Data[5] & 0xffff) == 3
+            && ep->Data[6] == 92
+            && ep->Data[7] == 91) {
+            ep->Data[3] = 4; // PCOM_MOVE_FOLLOW - 1
+            return;
+        }
+    }
 }
 
 void DIALOGUE_FIXES_patch_loaded_cond(
