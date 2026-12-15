@@ -6,9 +6,13 @@
   <img src="./openchaos_logo_animated.gif" alt="OpenChaos - Urban Chaos Modernization">
 </div>
 
+> Я **@!!ex**, 20 лет в геймдеве. Сейчас занимаюсь восстановлением старых игр. Перед вами один из таких проектов.
+>
+> Если интересно помочь, следить за работой или поддержать: [YouTube](https://www.youtube.com/@ggamesdev) · [VK](https://vk.com/gamesdev_ab) · [Boosty](https://boosty.to/gamesdev) · [Все проекты на GitHub](https://github.com/GamesDevProjects)
+
 Неофициальная модернизация Urban Chaos (1999, Mucky Foot Productions). Это форк проекта [UltimaBeaR/OpenChaos](https://github.com/UltimaBeaR/OpenChaos) (на базе версии 1.0.2), построенный поверх [открытых исходников оригинала](https://github.com/dizzy2003/MuckyFoot-UrbanChaos).
 
-Форк развивается проектом GamesDevProjects вместе с [AIDE](https://get-aide.org). Готовые сборки выкладываются под **Windows x64**; версии для macOS (Apple Silicon) и Linux (Steam Deck) можно собрать из исходников.
+Готовые сборки выкладываются под **Windows x64**; версии для macOS (Apple Silicon) и Linux (Steam Deck) можно собрать из исходников.
 
 ## Как запустить
 
@@ -43,7 +47,6 @@ OpenChaos.exe --extra-mission hidden_missions:jung3
 - **YouTube:** [youtube.com/@ggamesdev](https://www.youtube.com/@ggamesdev)
 - **VK:** [vk.com/gamesdev_ab](https://vk.com/gamesdev_ab)
 - **Boosty:** [boosty.to/gamesdev](https://boosty.to/gamesdev) (весь код и сборки бесплатны для всех, без платного раннего доступа)
-- **AIDE:** [get-aide.org](https://get-aide.org)
 
 ## Справочная документация
 
