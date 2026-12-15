@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "counter_strike",
+  "title": "Counter Strike",
+  "author": "Allex",
+  "description": "Counter-Terrorists: choose your weapon tier at CT Spawn to begin the round. Eliminate all terrorists or rescue both hostages from the warehouse.",
+  "order": 100,
+  "save_progress": false,
+  "carry_stats": false,
+  "missions": [
+    {
+      "id": "cs_assault_ct",
+      "parent": -1,
+      "file": "levels/cs_assault_ct.ucm",
+      "title": "CS Assault (CT)",
+      "briefing": "Counter-Terrorists: choose your weapon tier at CT Spawn to begin the round. Eliminate all terrorists or rescue both hostages from the warehouse.",
+      "music_mode": "fight"
+    }
+  ]
+}

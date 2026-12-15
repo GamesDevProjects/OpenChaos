@@ -1,28 +1,37 @@
-OpenChaos v{{VERSION}}
+OpenChaos v{{VERSION}} (GamesDevProjects Fork)
 =========
 
-Unofficial modernization of Urban Chaos (1999, MuckyFoot Productions).
-https://github.com/UltimaBeaR/OpenChaos
+Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions).
 
-This is the GamesDevProjects build of OpenChaos:
-https://github.com/GamesDevProjects/OpenChaos
-It adds features we develop for OpenChaos:
-- Extra Mission & custom campaign pack selector (main menu), bundled with all
-  63 hidden/cut retail levels, automatic .ucm metadata inspection, parent-based
-  progression, isolated saves/quicksaves, and pack-local asset/voice overlays
-- in-mission quick save and load (pause menu)
-- localization mod support (Options > Language; no translation is included)
-- varied looks for street pedestrians
-- camera-facing falling snowflakes and conversation voice cutoff fixes
-- restored broken/cut-off campaign cutscenes and dialogue chains (police1
+GamesDevProjects fork & community:
+- GitHub:  https://github.com/GamesDevProjects/OpenChaos
+- YouTube: https://www.youtube.com/@ggamesdev
+- Boosty:  https://boosty.to/gamesdev
+- VK:      https://vk.com/gamesdev_ab
+- AIDE:    https://get-aide.org
+
+Key features:
+- Extra Mission & custom campaign pack selector (main menu), bundled with the
+  custom Counter Strike campaign pack (counter_strike: CS Assault CT, 5 weapon
+  tiers and hostage rescue) and all 63 hidden/cut retail levels (hidden_missions),
+  with parent-based progression, isolated saves/quicksaves, and pack-local
+  asset/voice overlays
+- In-mission quick save and load (pause menu, separate slots per level/pack)
+- Localization mod support (Options > Language; no translation is included)
+- Restored broken/cut-off campaign cutscenes and dialogue chains (police1
   witness argument and Deeks opener, police2 rooftop ending and park lines,
   police4 basketball argument and fight, factory1 intro and fleeing cop,
   mission2 99% crime fail line, Gangorder2 rat-surrender and ending dialogue)
-- vanilla 1999 melee combat restored: deterministic combo timing (COMBO_ACCURACY
+- Vanilla 1999 melee combat restored: deterministic combo timing (COMBO_ACCURACY
   300 ms, no random combo drops), 100% grapple throws, no grapple/arrest/block
   cooldowns, unlimited hold-back block, and fight-step attack cancels (keeping
   OpenChaos camera-relative targeting, forgiving grabs/stomps, and KICK_COMBO3
   finisher fix)
+
+Fixes & minor improvements:
+- AI firearm handling and weapon-draw ownership fixes for custom missions
+- Varied looks for street pedestrians, camera-facing falling snowflakes, and
+  conversation voice cutoff fix
 - CLI flags: --windowed, --fullscreen, --width <W>, --height <H>,
   --extra-mission <pack_id>:<mission_id>
 
@@ -66,5 +75,11 @@ Game assets are not included - a legally obtained copy of Urban Chaos is require
 Licenses
 --------
 
-OpenChaos is licensed under MIT: https://github.com/UltimaBeaR/OpenChaos/blob/main/LICENSE
-Third-party library licenses: https://github.com/UltimaBeaR/OpenChaos/blob/main/THIRD_PARTY_LICENSES.md
+OpenChaos is licensed under MIT: https://github.com/GamesDevProjects/OpenChaos/blob/gamesdev/build/LICENSE
+Third-party library licenses: https://github.com/GamesDevProjects/OpenChaos/blob/gamesdev/build/THIRD_PARTY_LICENSES.md
+
+Based on (historical sources)
+-----------------------------
+
+- Upstream OpenChaos by UltimaBeaR: https://github.com/UltimaBeaR/OpenChaos
+- Original 1999 source by Mike Diskett: https://github.com/dizzy2003/MuckyFoot-UrbanChaos

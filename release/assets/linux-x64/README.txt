@@ -1,8 +1,14 @@
-OpenChaos v{{VERSION}}
+OpenChaos v{{VERSION}} (GamesDevProjects Fork)
 =========
 
-Unofficial modernization of Urban Chaos (1999, MuckyFoot Productions).
-https://github.com/UltimaBeaR/OpenChaos
+Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions).
+
+GamesDevProjects fork & community:
+- GitHub:  https://github.com/GamesDevProjects/OpenChaos
+- YouTube: https://www.youtube.com/@ggamesdev
+- Boosty:  https://boosty.to/gamesdev
+- VK:      https://vk.com/gamesdev_ab
+- AIDE:    https://get-aide.org
 
 How to run
 ----------
@@ -49,7 +55,7 @@ Controls
 Issues
 ------
 
-Report bugs at: https://github.com/UltimaBeaR/OpenChaos/issues
+Report bugs at: https://github.com/GamesDevProjects/OpenChaos/issues
 
 Legal
 -----
@@ -63,5 +69,11 @@ Game assets are not included - a legally obtained copy of Urban Chaos is require
 Licenses
 --------
 
-OpenChaos is licensed under MIT: https://github.com/UltimaBeaR/OpenChaos/blob/main/LICENSE
-Third-party library licenses: https://github.com/UltimaBeaR/OpenChaos/blob/main/THIRD_PARTY_LICENSES.md
+OpenChaos is licensed under MIT: https://github.com/GamesDevProjects/OpenChaos/blob/gamesdev/build/LICENSE
+Third-party library licenses: https://github.com/GamesDevProjects/OpenChaos/blob/gamesdev/build/THIRD_PARTY_LICENSES.md
+
+Based on (historical sources)
+-----------------------------
+
+- Upstream OpenChaos by UltimaBeaR: https://github.com/UltimaBeaR/OpenChaos
+- Original 1999 source by Mike Diskett: https://github.com/dizzy2003/MuckyFoot-UrbanChaos
