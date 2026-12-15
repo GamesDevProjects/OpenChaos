@@ -489,6 +489,8 @@ struct GameMap {
 #define HAS_KNIFE (1 << 5)
 // uc_orig: HAS_BAT (fallen/Headers/Mission.h)
 #define HAS_BAT (1 << 6)
+// OpenChaos extension: double initial NPC health (bit 7 of Data[2] HIWORD).
+#define HAS_DOUBLE_HEALTH (1 << 7)
 
 //-----------------------------------------------------------------------------
 // Visual effect type (VFX_*) — for WPT_VISUAL_EFFECT.

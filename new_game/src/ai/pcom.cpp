@@ -3636,6 +3636,10 @@ THING_INDEX PCOM_create_person(
             }
         }
 
+        if (pcom_has & PCOM_HAS_DOUBLE_HEALTH) {
+            p_person->Genus.Person->Health <<= 1;
+        }
+
         if (bent & PCOM_BENT_GANG) {
             PCOM_add_gang_member(p_index, colour);
         }

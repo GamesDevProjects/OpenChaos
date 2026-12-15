@@ -248,6 +248,8 @@
 #define PCOM_HAS_AK47 (1 << 5)
 // uc_orig: PCOM_HAS_GRENADE (fallen/Headers/pcom.h)
 #define PCOM_HAS_GRENADE (1 << 6)
+// OpenChaos extension: double initial NPC health (bit 7 of EWAY_Edef::pcom_has).
+#define PCOM_HAS_DOUBLE_HEALTH (1 << 7)
 
 // --- Look-at target types ---
 

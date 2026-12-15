@@ -964,7 +964,7 @@ ULONG do_an_action(Thing* p_thing, ULONG input)
 
                 extern UWORD find_arrestee(Thing * p_person);
 
-                if (p_thing->Genus.Person->PersonType == PERSON_DARCI && (index = find_arrestee(p_thing))) {
+                if ((p_thing->Genus.Person->PersonType == PERSON_DARCI || p_thing->Genus.Person->PersonType == PERSON_COP) && (index = find_arrestee(p_thing))) {
                     set_person_arrest(p_thing, index);
 
                     return INPUT_MASK_ACTION;
@@ -1169,7 +1169,7 @@ ULONG do_an_action(Thing* p_thing, ULONG input)
 
             extern UWORD find_arrestee(Thing * p_person);
 
-            if (p_thing->Genus.Person->PersonType == PERSON_DARCI && (index = find_arrestee(p_thing))) {
+            if ((p_thing->Genus.Person->PersonType == PERSON_DARCI || p_thing->Genus.Person->PersonType == PERSON_COP) && (index = find_arrestee(p_thing))) {
                 set_person_arrest(p_thing, index);
 
                 return INPUT_MASK_ACTION;
@@ -3664,7 +3664,7 @@ ULONG apply_button_input_fight(Thing* p_player, Thing* p_person, ULONG input)
             if (p_person->State == STATE_IDLE || p_person->State == STATE_FIGHTING || p_person->SubState == SUB_STATE_RUN_STOP) {
                 UWORD index;
 
-                if (p_person->Genus.Person->PersonType == PERSON_DARCI && (index = find_arrestee(p_person))) {
+                if ((p_person->Genus.Person->PersonType == PERSON_DARCI || p_person->Genus.Person->PersonType == PERSON_COP) && (index = find_arrestee(p_person))) {
                     set_person_arrest(p_person, index);
                     pl->DoneSomething = UC_TRUE;
                     return INPUT_MASK_ACTION;

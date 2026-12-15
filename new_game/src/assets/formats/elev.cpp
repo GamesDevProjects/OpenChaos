@@ -590,6 +590,9 @@ void ELEV_load_level(CBYTE* fname_level)
                         if ((event_point.Data[2] >> 16) & HAS_BAT) {
                             ee.pcom_has |= PCOM_HAS_BASEBALLBAT;
                         }
+                        if ((event_point.Data[2] >> 16) & HAS_DOUBLE_HEALTH) {
+                            ee.pcom_has |= PCOM_HAS_DOUBLE_HEALTH;
+                        }
 
                         switch (enemy_type) {
                         case ET_CIV:
