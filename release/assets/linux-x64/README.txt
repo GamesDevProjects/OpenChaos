@@ -8,8 +8,6 @@ GamesDevProjects fork & community:
 - Editor:  https://github.com/GamesDevProjects/OpenChaos-BlockEditor
 - YouTube: https://www.youtube.com/@ggamesdev
 - Boosty:  https://boosty.to/gamesdev
-- VK:      https://vk.com/gamesdev_ab
-- AIDE:    https://get-aide.org
 
 How to run
 ----------

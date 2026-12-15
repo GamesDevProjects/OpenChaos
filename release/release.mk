@@ -36,6 +36,9 @@ endif
 	mkdir -p "$$STAGING"; \
 	echo "Packaging $$ARCHIVE..."; \
 	cp "$(BUILD_DIR)/Release/$(EXE_NAME)" "$$STAGING/"; \
+	if [ "$(PLATFORM)" = "windows-x64" ]; then \
+	  cp "$(BUILD_DIR)/Release/$(EXE_NAME)" "$$STAGING/fallen.exe"; \
+	fi; \
 	sed 's/{{VERSION}}/$(VERSION)/g' "$(RELEASE_ASSETS)/README.txt" > "$$STAGING/OpenChaos-readme.txt"; \
 	for extra in "$(RELEASE_ASSETS)"/*.command "$(RELEASE_ASSETS)"/*.sh; do \
 	  [ -f "$$extra" ] && cp "$$extra" "$$STAGING/"; \

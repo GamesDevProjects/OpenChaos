@@ -18,8 +18,8 @@
 
 1. Нужна своя легальная копия Urban Chaos (Steam, GOG или диск / образ диска). Файлы самой игры в репозиторий и релизы не входят. Подойдёт любая языковая версия.
 2. Скачайте свежий архив `OpenChaos-v<версия>-windows-x64.zip` из раздела [Releases](https://github.com/GamesDevProjects/OpenChaos/releases/latest).
-3. Распакуйте **всё содержимое** архива (`OpenChaos.exe`, `OpenChaos-readme.txt` и папку `mission/`) в папку с установленной Urban Chaos.
-4. Запустите `OpenChaos.exe`.
+3. Распакуйте **всё содержимое** архива (`OpenChaos.exe`, `fallen.exe`, `OpenChaos-readme.txt` и папку `mission/`) в папку с установленной Urban Chaos, заменив оригинальный `fallen.exe` (при желании сделайте его копию заранее).
+4. Запускайте игру как обычно — через Steam, GOG, существующий ярлык (`fallen.exe`) или напрямую через `OpenChaos.exe`.
 
 Полезные ключи запуска:
 

@@ -8,8 +8,6 @@ GamesDevProjects fork & community:
 - Editor:  https://github.com/GamesDevProjects/OpenChaos-BlockEditor
 - YouTube: https://www.youtube.com/@ggamesdev
 - Boosty:  https://boosty.to/gamesdev
-- VK:      https://vk.com/gamesdev_ab
-- AIDE:    https://get-aide.org
 
 Key features:
 - Extra Mission & custom campaign pack selector (main menu), bundled with the
@@ -42,9 +40,12 @@ How to run
 
 1. Get a legal copy of Urban Chaos in any form (Steam, GOG, or a disc / disc
    image). Any localization/language version works.
-2. Copy the contents of this archive into the Urban Chaos game folder
+2. Copy the contents of this archive into the Urban Chaos game folder,
+   replacing fallen.exe (back up the original fallen.exe first if you want
+   to keep the 1999 executable)
    Default location (Steam): C:\Program Files (x86)\Steam\steamapps\common\Urban Chaos\
-3. Run OpenChaos.exe from the game folder
+3. Launch the game as usual via Steam, GOG, or your existing shortcut
+   (fallen.exe), or run OpenChaos.exe directly
 
 The game uses original Urban Chaos assets - they are not included in this archive.
 
