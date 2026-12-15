@@ -11639,9 +11639,14 @@ void fn_person_gun(Thing* p_person)
         end = person_normal_animate(p_person);
 
         if (p_person->Draw.Tweened->FrameIndex == 3 && p_person->Genus.Person->SpecialDraw && p_person->Genus.Person->SpecialUse != p_person->Genus.Person->SpecialDraw) {
-            // Use the special we are drawing.
-            if (!person_has_special(p_person, p_person->Genus.Person->SpecialDraw))
+            // Use the special we are drawing (only if still owned by this person).
+            // Note: SpecialDraw is a THING_INDEX, not a SPECIAL_* type enum; checking
+            // OwnerThing avoids both dropped-item draws and Thing-index collisions with
+            // SPECIAL_SHOTGUN/KNIFE/AK47 on sparse maps.
+            Thing* p_draw = TO_THING(p_person->Genus.Person->SpecialDraw);
+            if (p_draw->Class == CLASS_SPECIAL && p_draw->Genus.Special && p_draw->Genus.Special->OwnerThing == THING_NUMBER(p_person)) {
                 p_person->Genus.Person->SpecialUse = p_person->Genus.Person->SpecialDraw;
+            }
 
             // Draw the special in this person's hand.
             set_persons_personid(p_person);

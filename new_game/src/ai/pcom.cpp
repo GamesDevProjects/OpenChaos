@@ -5484,7 +5484,7 @@ void PCOM_process_navtokill(Thing* p_person)
                     check_look = PCOM_get_duration(5) - PCOM_get_duration100(GET_SKILL(p_person) << 1);
                 }
 
-                if (p_person->Genus.Person->pcom_ai_counter > check_look || p_person->Genus.Person->pcom_ai == PCOM_AI_SHOOT_DEAD) {
+                if (p_person->Genus.Person->pcom_ai_counter > check_look || p_person->Genus.Person->pcom_ai == PCOM_AI_SHOOT_DEAD || p_person->Genus.Person->pcom_ai == PCOM_AI_KILL_COLOUR) {
                     if (p_target->Genus.Person->Mode == PERSON_MODE_FIGHT) {
                         // Don't shoot when target is fighting someone else.
                     } else {
@@ -6830,11 +6830,13 @@ void PCOM_process_state_change(Thing* p_person)
 
     // By default no NPC should have their gun drawn while idle.
     if (p_person->Genus.Person->pcom_ai_state == PCOM_AI_STATE_NORMAL) {
-        if ((p_person->Flags & FLAGS_HAS_GUN) && (p_person->Genus.Person->Flags & FLAG_PERSON_GUN_OUT)) {
-            if (p_person->Genus.Person->pcom_move_state != PCOM_MOVE_STATE_ANIMATION || p_person->Genus.Person->pcom_move_substate != PCOM_MOVE_SUBSTATE_GUNAWAY) {
-                PCOM_set_person_move_gun_away(p_person);
+        if (p_person->Genus.Person->pcom_ai != PCOM_AI_SHOOT_DEAD && p_person->Genus.Person->pcom_ai != PCOM_AI_KILL_COLOUR) {
+            if ((p_person->Flags & FLAGS_HAS_GUN) && (p_person->Genus.Person->Flags & FLAG_PERSON_GUN_OUT)) {
+                if (p_person->Genus.Person->pcom_move_state != PCOM_MOVE_STATE_ANIMATION || p_person->Genus.Person->pcom_move_substate != PCOM_MOVE_SUBSTATE_GUNAWAY) {
+                    PCOM_set_person_move_gun_away(p_person);
+                }
+                return;
             }
-            return;
         }
     }
 
@@ -6962,6 +6964,10 @@ void PCOM_process_state_change(Thing* p_person)
                     switch (p_person->Genus.Person->pcom_ai_state) {
                     case PCOM_AI_STATE_NORMAL:
 
+                        if (p_person->SubState == SUB_STATE_DRAW_ITEM || p_person->SubState == SUB_STATE_DRAW_GUN) {
+                            break;
+                        }
+
                         switch (p_person->Genus.Person->pcom_move) {
                         case PCOM_MOVE_STILL:
                             PCOM_set_person_ai_snipe(p_person, p_target);
@@ -6972,6 +6978,10 @@ void PCOM_process_state_change(Thing* p_person)
                             p_person->Genus.Person->pcom_move = PCOM_MOVE_STILL;
                             break;
                         case PCOM_MOVE_FOLLOW:
+                            if (p_person->Genus.Person->pcom_ai == PCOM_AI_SHOOT_DEAD && PCOM_person_has_any_sort_of_gun_with_ammo(p_person) && !PCOM_person_has_gun_in_hand(p_person)) {
+                                PCOM_set_person_move_draw_gun(p_person);
+                                break;
+                            }
                             PCOM_set_person_ai_navtokill(p_person, p_target);
                             break;
                         }
@@ -7301,7 +7311,7 @@ void PCOM_process_state_change(Thing* p_person)
 
     case PCOM_AI_KILL_COLOUR:
 
-        if (p_person->Genus.Person->pcom_ai_state == PCOM_AI_STATE_NORMAL) {
+        if (p_person->Genus.Person->pcom_ai_state == PCOM_AI_STATE_NORMAL && p_person->SubState != SUB_STATE_DRAW_ITEM && p_person->SubState != SUB_STATE_DRAW_GUN) {
             // Find nearest person of the hated colour to kill.
             UWORD list;
 
@@ -7347,7 +7357,15 @@ void PCOM_process_state_change(Thing* p_person)
                 }
 
                 if (best_target) {
-                    PCOM_set_person_ai_kill_person(p_person, best_target);
+                    if (PCOM_person_has_any_sort_of_gun_with_ammo(p_person)) {
+                        if (!PCOM_person_has_gun_in_hand(p_person)) {
+                            PCOM_set_person_move_draw_gun(p_person);
+                        } else {
+                            PCOM_set_person_ai_navtokill(p_person, best_target);
+                        }
+                    } else {
+                        PCOM_set_person_ai_kill_person(p_person, best_target);
+                    }
                 }
             }
         }
