@@ -37,6 +37,7 @@ OpenChaos.exe --extra-mission hidden_missions:jung3
 
 ## Связанные проекты и ресурсы
 
+- **Редактор уровней и миссий (OpenChaos Block Editor):** [GamesDevProjects/OpenChaos-BlockEditor](https://github.com/GamesDevProjects/OpenChaos-BlockEditor) (3D-редактор карт и пользовательских кампаний для Extra Missions)
 - **Интерактивные карты всех 33 миссий кампании:** [get-aide.org/public/urban-chaos-maps](https://get-aide.org/public/urban-chaos-maps/) (персонажи, реплики, оружие, машины, спрятанные значки и брифинги)
 - **Русская локализация (полный перевод текста + озвучка 1500+ реплик):** [GamesDevProjects/UrbanChaos-Russian](https://github.com/GamesDevProjects/UrbanChaos-Russian) (версия 18+ без цензуры доступна на Boosty)
 - **YouTube:** [youtube.com/@ggamesdev](https://www.youtube.com/@ggamesdev)

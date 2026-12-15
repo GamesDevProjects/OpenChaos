@@ -5,6 +5,7 @@ Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions).
 
 GamesDevProjects fork & community:
 - GitHub:  https://github.com/GamesDevProjects/OpenChaos
+- Editor:  https://github.com/GamesDevProjects/OpenChaos-BlockEditor
 - YouTube: https://www.youtube.com/@ggamesdev
 - Boosty:  https://boosty.to/gamesdev
 - VK:      https://vk.com/gamesdev_ab
@@ -29,7 +30,8 @@ Key features:
   finisher fix)
 
 Fixes & minor improvements:
-- AI firearm handling and weapon-draw ownership fixes for custom missions
+- AI firearm handling, weapon-draw ownership, playable cop arrest support, and
+  HAS_DOUBLE_HEALTH custom-mission NPC health flag
 - Varied looks for street pedestrians, camera-facing falling snowflakes, and
   conversation voice cutoff fix
 - CLI flags: --windowed, --fullscreen, --width <W>, --height <H>,

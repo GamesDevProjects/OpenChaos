@@ -378,6 +378,8 @@ CBYTE* CREDITS_openchaos[] = {
     "\tgithub.com/GamesDevProjects/OpenChaos",
     "\tyoutube.com/@ggamesdev",
     "\tboosty.to/gamesdev",
+    "~I\tLevel editor",
+    "\tgithub.com/GamesDevProjects/OpenChaos-BlockEditor",
     NULL,
     "~BBased on (historical)",
     "~I\tOpenChaos by UltimaBeaR",

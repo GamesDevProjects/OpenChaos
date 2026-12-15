@@ -37,6 +37,7 @@ Everything from upstream OpenChaos 1.0.2 is included (64-bit OpenGL renderer, un
 
 ## Related projects and community
 
+- **Level & Mission Editor (OpenChaos Block Editor):** [GamesDevProjects/OpenChaos-BlockEditor](https://github.com/GamesDevProjects/OpenChaos-BlockEditor) (3D editor for building custom Extra Missions maps and campaigns)
 - **Interactive Mission Maps (all 33 campaign missions):** [get-aide.org/public/urban-chaos-maps](https://get-aide.org/public/urban-chaos-maps/) (characters, dialogue lines, weapons, vehicles, hidden badges, and briefings)
 - **Russian Localization Mod (full translation + 1500+ voiced lines):** [GamesDevProjects/UrbanChaos-Russian](https://github.com/GamesDevProjects/UrbanChaos-Russian)
 - **YouTube:** [youtube.com/@ggamesdev](https://www.youtube.com/@ggamesdev)

@@ -5,6 +5,7 @@ Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions).
 
 GamesDevProjects fork & community:
 - GitHub:  https://github.com/GamesDevProjects/OpenChaos
+- Editor:  https://github.com/GamesDevProjects/OpenChaos-BlockEditor
 - YouTube: https://www.youtube.com/@ggamesdev
 - Boosty:  https://boosty.to/gamesdev
 - VK:      https://vk.com/gamesdev_ab
