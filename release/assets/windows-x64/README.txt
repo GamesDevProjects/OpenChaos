@@ -5,16 +5,19 @@ Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions).
 
 GamesDevProjects fork & community:
 - GitHub:  https://github.com/GamesDevProjects/OpenChaos
-- Editor:  https://github.com/GamesDevProjects/OpenChaos-BlockEditor
+- Editor (casual): https://github.com/GamesDevProjects/OpenChaos-BlockEditor
+- Darcis Shield (full editor suite): https://github.com/SirSwish/Darcis-Shield
 - YouTube: https://www.youtube.com/@ggamesdev
 - Boosty:  https://boosty.to/gamesdev
 
 Key features:
-- Extra Mission & custom campaign pack selector (main menu), bundled with the
-  custom Counter Strike campaign pack (counter_strike: CS Assault CT, 5 weapon
-  tiers and hostage rescue) and all 63 hidden/cut retail levels (hidden_missions),
-  with parent-based progression, isolated saves/quicksaves, and pack-local
-  asset/voice overlays
+- Extra Mission & custom campaign pack selector (main menu), supporting both
+  pack.json manifests and drop-in native .sty storyboard campaigns (Darcis
+  Shield format, played on the Union City district map with clean briefings,
+  custom World22..255 textures, sky.tga, soundfx.ini, .map roofs, and .prm
+  overrides). Bundled with the custom Counter Strike pack (counter_strike) and
+  all 63 hidden/cut retail levels (hidden_missions), with isolated saves and
+  quicksaves
 - In-mission quick save and load (pause menu, separate slots per level/pack)
 - Localization mod support (Options > Language; no translation is included)
 - Restored broken/cut-off campaign cutscenes and dialogue chains (police1

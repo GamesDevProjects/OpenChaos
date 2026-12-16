@@ -107,7 +107,7 @@ static int s_pack_scroll = 0;
 static int s_mission_scroll = 0;
 static int s_brief_scroll = 0;
 static std::vector<StyledLine> s_brief_lines;
-static bool s_brief_is_storyboard = false;
+static bool s_brief_clean_mode = false;
 static bool s_brief_can_launch = false;
 static std::string s_brief_block_reason;
 static uint64_t s_launch_error_until_ms = 0;
@@ -373,7 +373,7 @@ static void build_briefing_lines(const ExtraMissionPack& pack, const ExtraMissio
 {
     s_brief_lines.clear();
     s_brief_scroll = 0;
-    s_brief_is_storyboard = pack.is_storyboard;
+    s_brief_clean_mode = !pack.show_metadata;
     s_brief_can_launch = meta.can_launch;
     s_brief_block_reason.clear();
 
@@ -384,9 +384,9 @@ static void build_briefing_lines(const ExtraMissionPack& pack, const ExtraMissio
     else if (meta.missing_map)
         s_brief_block_reason = LOC_own("CANNOT LAUNCH: MISSING MAP");
 
-    // Storyboard (.sty) campaigns display pure campaign briefings matching the
-    // vanilla briefing screen (no metadata panel, no extra technical clutter).
-    if (pack.is_storyboard) {
+    // Campaign packs with show_metadata == false (default) display a clean
+    // native briefing directly over screenfull_brief without UCM metadata.
+    if (s_brief_clean_mode) {
         if (!mission.briefing.empty())
             append_wrapped_lines(s_brief_lines, mission.briefing, STORY_BRIEF_WRAP_WIDTH, COL_WHITE);
         return;
@@ -959,7 +959,7 @@ static void render_missions_screen(void)
 
 static void render_brief_screen(void)
 {
-    if (s_brief_is_storyboard) {
+    if (s_brief_clean_mode) {
         const SWORD fade = (SWORD)std::clamp<SLONG>(255 - (fade_state << 2), 0, 255);
         const int total_lines = (int)s_brief_lines.size();
         const int max_scroll = std::max(0, total_lines - STORY_BRIEF_VISIBLE_LINES);
@@ -1322,7 +1322,7 @@ bool EXTRA_MISSIONS_handle_input(SLONG input, UBYTE any_button, UBYTE* out_res)
     }
 
     if (mode == FE_EXTRA_BRIEF) {
-        const int vis_lines = s_brief_is_storyboard ? STORY_BRIEF_VISIBLE_LINES : BRIEF_VISIBLE_LINES;
+        const int vis_lines = s_brief_clean_mode ? STORY_BRIEF_VISIBLE_LINES : BRIEF_VISIBLE_LINES;
         const int max_scroll = std::max(0, (int)s_brief_lines.size() - vis_lines);
         if (max_scroll > 0) {
             int next_scroll = s_brief_scroll;

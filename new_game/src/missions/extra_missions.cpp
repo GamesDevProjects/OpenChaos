@@ -1331,6 +1331,7 @@ static bool read_pack_manifest(const fs::path& dir, ExtraMissionPack& pack, std:
         pack.order = 100;
         pack.save_progress = true;
         pack.carry_stats = true;
+        pack.show_metadata = false;
 
         if (!load_missions_from_sty(sty_path, sty_rel, pack, reason))
             return false;
@@ -1390,6 +1391,7 @@ static bool read_pack_manifest(const fs::path& dir, ExtraMissionPack& pack, std:
     pack.order = (ord_it != j.end() && ord_it->is_number_integer()) ? ord_it->get<int>() : 100;
     pack.save_progress = opt_bool(j, "save_progress", true);
     pack.carry_stats = opt_bool(j, "carry_stats", true);
+    pack.show_metadata = opt_bool(j, "show_metadata", false);
 
     auto ss_it = j.find("starting_stats");
     if (ss_it != j.end())

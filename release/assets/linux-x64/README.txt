@@ -5,7 +5,8 @@ Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions).
 
 GamesDevProjects fork & community:
 - GitHub:  https://github.com/GamesDevProjects/OpenChaos
-- Editor:  https://github.com/GamesDevProjects/OpenChaos-BlockEditor
+- Editor (casual): https://github.com/GamesDevProjects/OpenChaos-BlockEditor
+- Darcis Shield (full editor suite): https://github.com/SirSwish/Darcis-Shield
 - YouTube: https://www.youtube.com/@ggamesdev
 - Boosty:  https://boosty.to/gamesdev
 

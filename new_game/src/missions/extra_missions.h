@@ -144,6 +144,7 @@ struct ExtraMissionPack {
     std::string description;
     bool save_progress = true;
     bool carry_stats = true;
+    bool show_metadata = false; // true = show live .ucm inspector on briefing screen (e.g. hidden_missions)
     ExtraMissionStats starting_stats;
     std::vector<ExtraDistrict> districts; // sorted by screen x (matching FRONTEND_districts)
     std::vector<ExtraMissionEntry> missions;
