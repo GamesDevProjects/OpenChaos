@@ -81,6 +81,6 @@ FileClump* GetTGAClump();
 // The texture layer injects the policy (config flags + the page boundary) so this
 // low-level loader stays free of config / page-numbering knowledge. Until set,
 // the default is "everything overrides" (matches the pre-policy behaviour).
-void TGA_set_override_policy(bool for_levels, bool for_engine_assets, ULONG engine_first_page);
+void TGA_set_override_policy(bool for_levels, bool for_engine_assets, ULONG engine_first_page, ULONG level_sky_page = 0xFFFFFFFFu);
 
 #endif // ASSETS_FORMATS_TGA_H

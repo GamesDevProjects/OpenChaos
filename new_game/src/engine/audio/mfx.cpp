@@ -712,11 +712,14 @@ static UBYTE PlayWave(UWORD channel_id, ULONG wave, ULONG flags, bool is3D, SLON
 // uc_orig: PlayTalk (fallen/DDLibrary/Source/MFX.cpp)
 static UBYTE PlayTalk(char* filename, SLONG x, SLONG y, SLONG z)
 {
-    char* orig = filename;
-    filename = LOC_media(filename); // localization mod overlay
+    // Active Extra Mission pack-local audio takes priority over global
+    // localization overlays so custom campaign voices aren't shadowed by
+    // localized vanilla campaign files of the same name.
     static char extra_talk_path[512];
-    if (filename == orig && EXTRA_MISSIONS_resolve_asset(filename, extra_talk_path, sizeof(extra_talk_path)))
+    if (EXTRA_MISSIONS_resolve_asset(filename, extra_talk_path, sizeof(extra_talk_path)))
         filename = extra_talk_path;
+    else
+        filename = LOC_media(filename); // localization mod overlay
     MFX_Voice* vptr = GetVoiceForWave(0, NumSamples, 0);
     if (!vptr) {
         return 0;

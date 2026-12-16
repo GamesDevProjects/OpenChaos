@@ -26,6 +26,12 @@
 // Switches the active texture set (world n). Frees world textures from the previous set.
 void TEXTURE_choose_set(SLONG number);
 
+// OpenChaos addition: invalidates cached world/prim texture pages and resets
+// TEXTURE_set = -1 so the next TEXTURE_choose_set() reloads style.tma,
+// instyle.tma, textype.txt, and world textures across pack boundaries even if
+// the world number matches the previously loaded level.
+void TEXTURE_invalidate_world_cache(void);
+
 // uc_orig: TEXTURE_fix_prim_textures (fallen/DDEngine/Headers/texture.h)
 void TEXTURE_fix_prim_textures(void);
 

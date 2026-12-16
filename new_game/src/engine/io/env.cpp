@@ -29,7 +29,7 @@ static char* ini_trim(char* s)
 static bool ini_read_string(const char* filepath, const char* section, const char* key,
     char* out, int out_size)
 {
-    FILE* f = fopen_ci(filepath, "r");
+    FILE* f = MF_Fopen(filepath, "rb");
     if (!f) {
         out[0] = '\0';
         return false;
@@ -70,12 +70,12 @@ static bool ini_read_string(const char* filepath, const char* section, const cha
         if (oc_stricmp(k, key) == 0) {
             strncpy(out, v, out_size - 1);
             out[out_size - 1] = '\0';
-            fclose(f);
+            MF_Fclose(f);
             return true;
         }
     }
 
-    fclose(f);
+    MF_Fclose(f);
     out[0] = '\0';
     return false;
 }
@@ -187,7 +187,7 @@ bool INI_get_string(const char* filepath, const char* section, const char* key, 
 // Each entry is "key=value\0", terminated by an extra "\0".
 bool INI_get_section(const char* filepath, const char* section, char* out, int out_size)
 {
-    FILE* f = fopen_ci(filepath, "r");
+    FILE* f = MF_Fopen(filepath, "rb");
     if (!f) {
         out[0] = '\0';
         out[1] = '\0';
@@ -226,6 +226,6 @@ bool INI_get_section(const char* filepath, const char* section, char* out, int o
     }
 
     out[pos] = '\0';
-    fclose(f);
+    MF_Fclose(f);
     return in_section;
 }

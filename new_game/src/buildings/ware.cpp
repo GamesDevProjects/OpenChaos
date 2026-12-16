@@ -133,22 +133,23 @@ void WARE_init()
     RoofFace4* p_f4;
     DWalkable* p_walk;
 
-    // Load the rooftop texture table from the .map file (rename .iam → .map).
+    // Load the rooftop texture table from the .map file (rename .iam -> .map).
     {
-        CBYTE* ch;
+        CBYTE map_path[260];
+        const size_t len = strlen(ELEV_last_map_loaded);
+        FILE* handle = NULL;
 
-        for (ch = ELEV_last_map_loaded; *ch; ch++)
-            ;
-
-        ASSERT(ch[-3] == 'i' || ch[-3] == 'I');
-        ASSERT(ch[-2] == 'a' || ch[-2] == 'A');
-        ASSERT(ch[-1] == 'm' || ch[-1] == 'M');
-
-        ch[-3] = 'm';
-        ch[-2] = 'a';
-        ch[-1] = 'p';
-
-        FILE* handle = MF_Fopen(ELEV_last_map_loaded, "rb");
+        if (len >= 4 && len < sizeof(map_path)
+            && (ELEV_last_map_loaded[len - 4] == '.')
+            && (ELEV_last_map_loaded[len - 3] == 'i' || ELEV_last_map_loaded[len - 3] == 'I')
+            && (ELEV_last_map_loaded[len - 2] == 'a' || ELEV_last_map_loaded[len - 2] == 'A')
+            && (ELEV_last_map_loaded[len - 1] == 'm' || ELEV_last_map_loaded[len - 1] == 'M')) {
+            memcpy(map_path, ELEV_last_map_loaded, len + 1);
+            map_path[len - 3] = 'm';
+            map_path[len - 2] = 'a';
+            map_path[len - 1] = 'p';
+            handle = MF_Fopen(map_path, "rb");
+        }
 
         if (!handle) {
             memset(WARE_roof_tex, 0, sizeof(UWORD) * 128 * 128);

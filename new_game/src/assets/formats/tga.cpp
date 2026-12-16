@@ -420,17 +420,21 @@ FileClump* GetTGAClump()
 static bool s_override_for_levels = true;
 static bool s_override_for_engine = true;
 static ULONG s_engine_first_page = 0xFFFFFFFFu;
+static ULONG s_level_sky_page = 0xFFFFFFFFu;
 
-void TGA_set_override_policy(bool for_levels, bool for_engine_assets, ULONG engine_first_page)
+void TGA_set_override_policy(bool for_levels, bool for_engine_assets, ULONG engine_first_page, ULONG level_sky_page)
 {
     s_override_for_levels = for_levels;
     s_override_for_engine = for_engine_assets;
     s_engine_first_page = engine_first_page;
+    s_level_sky_page = level_sky_page;
 }
 
 // Whether a loose file is allowed to override the clump for this page id.
 static bool tga_loose_overrides_clump(ULONG id)
 {
+    if (id == s_level_sky_page)
+        return s_override_for_levels;
     return (id < s_engine_first_page) ? s_override_for_levels : s_override_for_engine;
 }
 

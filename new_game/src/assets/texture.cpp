@@ -65,8 +65,27 @@ static void TEXTURE_refresh_override_policy()
     bool for_engine =
         OC_CONFIG_get_int("textures", "tga_overrides_clump_for_engine_assets", 0, 0, 1) != 0;
     // Pages below TEXTURE_NUM_STANDARD are level content; at/above it are the
-    // engine extras (fonts, effects, fog, …).
-    TGA_set_override_policy(TEXTURE_override_clump_for_levels, for_engine, TEXTURE_NUM_STANDARD);
+    // engine extras (fonts, effects, fog, …), except TEXTURE_page_sky
+    // (TEXTURE_NUM_STANDARD + 10) which loads server/textures/world<N>/sky.tga.
+    TGA_set_override_policy(TEXTURE_override_clump_for_levels, for_engine, TEXTURE_NUM_STANDARD, TEXTURE_NUM_STANDARD + 10);
+}
+
+void TEXTURE_invalidate_world_cache(void)
+{
+    TEXTURE_set = -1;
+    for (SLONG i = 0; i < 64 * 4; i++) {
+        if (ge_texture_get_type(i) != GE_TEXTURE_TYPE_UNUSED) {
+            ge_texture_destroy(i);
+            ge_texture_set_type(i, GE_TEXTURE_TYPE_UNUSED);
+        }
+    }
+    for (SLONG i = 11 * 64; i < 18 * 64; i++) {
+        if (ge_texture_get_type(i) != GE_TEXTURE_TYPE_UNUSED) {
+            ge_texture_destroy(i);
+            ge_texture_set_type(i, GE_TEXTURE_TYPE_UNUSED);
+        }
+    }
+    memset(TEXTURE_dontexist, 0, sizeof(TEXTURE_dontexist));
 }
 
 // uc_orig: TEXTURE_choose_set (fallen/DDEngine/Source/texture.cpp)

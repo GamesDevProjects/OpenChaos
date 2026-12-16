@@ -17,6 +17,7 @@
 #include "engine/audio/sound.h"
 #include "engine/audio/sound_globals.h"
 #include "assets/texture.h" // TEXTURE_choose_set
+#include "feature_flags.h"
 
 #include "assets/formats/level_loader.h"
 #include "assets/formats/level_loader_globals.h"
@@ -345,17 +346,30 @@ void load_game_map(CBYTE* name)
 
             FileRead(handle, (UBYTE*)&texture_set, sizeof(texture_set));
 
-            // Custom maps can reference a texture set we don't ship, or one
-            // outside the valid 0..21 range (TEXTURE_choose_set maps it to
-            // server/textures/world<N>/). Clamp to a default instead of
-            // asserting so the map loads with a fallback theme rather than
-            // crashing. Warn with the actual value + save_type so a genuine
-            // custom theme can be told apart from a parse misalignment.
-            if (!WITHIN(texture_set, 0, 21)) {
+            // Retail texture sets are 1..21. With ext_extra_missions enabled,
+            // also allow custom Darcis Shield Style Editor worlds 22..255 when
+            // server/textures/world<N>/style.tma exists (through pack overlay or
+            // loose game files). Note: texture_set == 0 would trigger
+            // ASSERT(TEXTURE_set) in TEXTURE_load_page(), so fall back to 1.
+            if (WITHIN(texture_set, 1, 21)) {
+                // Standard retail world.
+            } else if (g_feature_flags.ext_extra_missions && WITHIN(texture_set, 22, 255)) {
+                CBYTE custom_style[128];
+                sprintf(custom_style, "server/textures/world%d/style.tma", (int)texture_set);
+                if (!FileExists(custom_style)) {
+                    fprintf(stderr,
+                        "WARNING: level_loader: custom texture_set %d missing '%s' "
+                        "(save_type %d) - falling back to set 1\n",
+                        (int)texture_set, custom_style, (int)save_type);
+                    texture_set = 1;
+                }
+            } else {
                 fprintf(stderr,
-                    "WARNING: level_loader: texture_set %d out of range [0,21] "
+                    "WARNING: level_loader: texture_set %d out of range [1,%d] "
                     "(save_type %d) - falling back to set 1\n",
-                    (int)texture_set, (int)save_type);
+                    (int)texture_set,
+                    g_feature_flags.ext_extra_missions ? 255 : 21,
+                    (int)save_type);
                 texture_set = 1;
             }
 

@@ -7,6 +7,7 @@
 #include "missions/extra_missions_ucm.h"
 
 #include "feature_flags.h"
+#include "assets/texture.h" // TEXTURE_invalidate_world_cache
 #include "engine/audio/music_globals.h" // MUSIC_bodge_code
 #include "engine/io/file.h" // FILE_resolve_ci
 #include "engine/io/user_data.h" // USERDATA_root, USERDATA_resolve_write
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -641,13 +643,676 @@ static void apply_pack_localization_override(const fs::path& dir, ExtraMissionPa
     }
 }
 
+// ---------------------------------------------------------------------------
+// Darcis Shield / Urban Chaos .sty storyboard discovery & parser
+// ---------------------------------------------------------------------------
+
+static std::string trim_hws(const std::string& s)
+{
+    size_t start = 0;
+    while (start < s.size() && (s[start] == ' ' || s[start] == '\t'))
+        start++;
+    size_t end = s.size();
+    while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t'))
+        end--;
+    return s.substr(start, end - start);
+}
+
+static std::string trim_leading_hws(const std::string& s)
+{
+    size_t start = 0;
+    while (start < s.size() && (s[start] == ' ' || s[start] == '\t'))
+        start++;
+    return s.substr(start);
+}
+
+static std::string humanize_pack_id(const std::string& pack_id)
+{
+    std::string out;
+    out.reserve(pack_id.size());
+    bool cap_next = true;
+    bool prev_space = true;
+    for (char c : pack_id) {
+        if (c == '_' || c == '-' || c == ' ') {
+            if (!prev_space) {
+                out.push_back(' ');
+                prev_space = true;
+            }
+            cap_next = true;
+            continue;
+        }
+        if (cap_next && c >= 'a' && c <= 'z')
+            c = (char)(c - 'a' + 'A');
+        out.push_back(c);
+        cap_next = false;
+        prev_space = false;
+    }
+    while (!out.empty() && out.back() == ' ')
+        out.pop_back();
+    return out.empty() ? pack_id : out;
+}
+
+static bool parse_int_strict(const std::string& s, int& out)
+{
+    const std::string t = trim_hws(s);
+    if (t.empty())
+        return false;
+    char* endp = nullptr;
+    const long v = strtol(t.c_str(), &endp, 10);
+    if (!endp || endp == t.c_str() || *endp != '\0')
+        return false;
+    out = (int)v;
+    return true;
+}
+
+static void append_utf8_cp(std::string& out, uint32_t cp)
+{
+    if (cp < 0x80u) {
+        out.push_back((char)cp);
+    } else if (cp < 0x800u) {
+        out.push_back((char)(0xC0u | (cp >> 6)));
+        out.push_back((char)(0x80u | (cp & 0x3Fu)));
+    } else if (cp < 0x10000u) {
+        out.push_back((char)(0xE0u | (cp >> 12)));
+        out.push_back((char)(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back((char)(0x80u | (cp & 0x3Fu)));
+    } else {
+        out.push_back((char)(0xF0u | (cp >> 18)));
+        out.push_back((char)(0x80u | ((cp >> 12) & 0x3Fu)));
+        out.push_back((char)(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back((char)(0x80u | (cp & 0x3Fu)));
+    }
+}
+
+static bool is_valid_utf8(const std::string& s)
+{
+    size_t i = 0;
+    while (i < s.size()) {
+        const unsigned char c = (unsigned char)s[i];
+        if (c < 0x80u) {
+            i++;
+            continue;
+        }
+        if (decode_utf8(s, i) == 0xFFFDu)
+            return false;
+    }
+    return true;
+}
+
+static std::string cp1252_to_utf8(const std::string& raw)
+{
+    static constexpr uint16_t kCp1252Ext[32] = {
+        0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+        0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
+        0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+        0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
+    };
+
+    std::string out;
+    out.reserve(raw.size() + 16);
+    for (unsigned char b : raw) {
+        if (b < 0x80u) {
+            out.push_back((char)b);
+        } else if (b < 0xA0u) {
+            append_utf8_cp(out, kCp1252Ext[b - 0x80u]);
+        } else {
+            append_utf8_cp(out, (uint32_t)b);
+        }
+    }
+    return out;
+}
+
+static std::string sty_text_to_display(const std::string& raw)
+{
+    bool has_high_bit = false;
+    for (unsigned char c : raw) {
+        if (c >= 0x80u) {
+            has_high_bit = true;
+            break;
+        }
+    }
+    if (!has_high_bit)
+        return raw;
+    if (is_valid_utf8(raw))
+        return EXTRA_MISSIONS_utf8_to_display(raw);
+    return EXTRA_MISSIONS_utf8_to_display(cp1252_to_utf8(raw));
+}
+
+// Vanilla / Darcis Shield AudioFileLookup table: maps ObjID -> talk2/<wav>.
+// Used ONLY when that .wav exists inside the pack folder itself (never falls
+// back to retail campaign briefing audio).
+static const char* sty_briefing_audio_for_obj_id(int obj_id)
+{
+    switch (obj_id) {
+    case 6:
+        return "talk2/policem1.wav";
+    case 9:
+        return "talk2/policem2.wav";
+    case 12:
+        return "talk2/policem3.wav";
+    case 14:
+        return "talk2/policem4.wav";
+    case 15:
+        return "talk2/policem5.wav";
+    case 16:
+        return "talk2/policem6.wav";
+    case 17:
+        return "talk2/policem7.wav";
+    case 18:
+        return "talk2/policem8.wav";
+    case 19:
+        return "talk2/policem9.wav";
+    case 20:
+        return "talk2/policem10.wav";
+    case 21:
+        return "talk2/policem11.wav";
+    case 22:
+        return "talk2/policem12.wav";
+    case 23:
+        return "talk2/policem13.wav";
+    case 24:
+        return "talk2/policem14.wav";
+    case 25:
+        return "talk2/policem15.wav";
+    case 26:
+        return "talk2/policem16.wav";
+    case 27:
+        return "talk2/policem17.wav";
+    case 28:
+        return "talk2/policem18.wav";
+    case 29:
+        return "talk2/roperm19.wav";
+    case 30:
+        return "talk2/roperm20.wav";
+    case 31:
+        return "talk2/roperm21.wav";
+    case 32:
+        return "talk2/roperm23.wav";
+    case 33:
+        return "talk2/roperm24.wav";
+    default:
+        return nullptr;
+    }
+}
+
+static bool pack_local_file_exists(const std::string& pack_dir_utf8, const std::string& rel_path)
+{
+    if (pack_dir_utf8.empty() || rel_path.empty())
+        return false;
+    char norm[512];
+    if (!EXTRA_MISSIONS_normalize_rel_path(rel_path.c_str(), norm, sizeof(norm)))
+        return false;
+    char candidate[512];
+    const int n = snprintf(candidate, sizeof(candidate), "%s/%s", pack_dir_utf8.c_str(), norm);
+    if (n <= 0 || n >= (int)sizeof(candidate))
+        return false;
+    char resolved[512];
+    FILE_resolve_ci(candidate, resolved, sizeof(resolved));
+    std::error_code ec;
+    return fs::is_regular_file(path_from_utf8(resolved), ec);
+}
+
+static bool has_ext_ci(const std::string& name, const char* ext)
+{
+    const size_t elen = strlen(ext);
+    return name.size() > elen && ascii_iequal(name.substr(name.size() - elen), ext);
+}
+
+static bool find_auto_storyboard(
+    const fs::path& dir,
+    const std::string& pack_id,
+    fs::path& out_path,
+    std::string& out_rel_label)
+{
+    std::error_code ec;
+    fs::path data_dir;
+    bool has_data_dir = false;
+    std::vector<std::pair<std::string, fs::path>> data_stys;
+    std::vector<std::pair<std::string, fs::path>> root_stys;
+
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code ec2;
+        const std::string name = path_to_utf8(it->path().filename());
+        if (it->is_directory(ec2)) {
+            if (!has_data_dir && ascii_iequal(name, "data")) {
+                data_dir = it->path();
+                has_data_dir = true;
+            }
+        } else if (it->is_regular_file(ec2) && has_ext_ci(name, ".sty")) {
+            root_stys.emplace_back(name, it->path());
+        }
+    }
+
+    if (has_data_dir) {
+        std::error_code ec_d;
+        for (fs::directory_iterator it(data_dir, ec_d), end; !ec_d && it != end; it.increment(ec_d)) {
+            std::error_code ec2;
+            if (!it->is_regular_file(ec2))
+                continue;
+            const std::string name = path_to_utf8(it->path().filename());
+            if (has_ext_ci(name, ".sty"))
+                data_stys.emplace_back("data/" + name, it->path());
+        }
+    }
+
+    // Priority 1: data/urban.sty (case-insensitive)
+    for (const auto& kv : data_stys) {
+        if (ascii_iequal(kv.first, "data/urban.sty")) {
+            out_rel_label = kv.first;
+            out_path = kv.second;
+            return true;
+        }
+    }
+
+    // Priority 2: urban.sty in pack root (case-insensitive)
+    for (const auto& kv : root_stys) {
+        if (ascii_iequal(kv.first, "urban.sty")) {
+            out_rel_label = kv.first;
+            out_path = kv.second;
+            return true;
+        }
+    }
+
+    // Priority 3: any *.sty in data/ or pack root (alphabetical, warn if multiple)
+    std::vector<std::pair<std::string, fs::path>> all_stys;
+    all_stys.insert(all_stys.end(), data_stys.begin(), data_stys.end());
+    all_stys.insert(all_stys.end(), root_stys.begin(), root_stys.end());
+    if (all_stys.empty())
+        return false;
+
+    std::sort(all_stys.begin(), all_stys.end(), [](const auto& a, const auto& b) {
+        return ascii_icmp(a.first, b.first) < 0;
+    });
+    if (all_stys.size() > 1) {
+        fprintf(stderr, "%spack '%s': multiple .sty files found, using '%s'\n",
+            EXTRA_LOG_PREFIX, pack_id.c_str(), all_stys[0].first.c_str());
+    }
+    out_rel_label = all_stys[0].first;
+    out_path = all_stys[0].second;
+    return true;
+}
+
+static bool try_parse_sty_version_comment(const std::string& trimmed, int& out_version)
+{
+    // Match "// Version N" (case-insensitive).
+    size_t i = 0;
+    if (trimmed.size() >= 2 && trimmed[0] == '/' && trimmed[1] == '/')
+        i = 2;
+    else if (!trimmed.empty() && trimmed[0] == ';')
+        i = 1;
+    else
+        return false;
+
+    while (i < trimmed.size() && (trimmed[i] == ' ' || trimmed[i] == '\t'))
+        i++;
+    if (i + 7 > trimmed.size())
+        return false;
+    if (oc_strnicmp(trimmed.c_str() + i, "version", 7) != 0)
+        return false;
+    i += 7;
+    if (i < trimmed.size() && trimmed[i] != ' ' && trimmed[i] != '\t' && trimmed[i] != ':')
+        return false;
+    while (i < trimmed.size() && (trimmed[i] == ' ' || trimmed[i] == '\t' || trimmed[i] == ':'))
+        i++;
+    if (i >= trimmed.size() || trimmed[i] < '0' || trimmed[i] > '9')
+        return false;
+    int v = 0;
+    while (i < trimmed.size() && trimmed[i] >= '0' && trimmed[i] <= '9') {
+        v = v * 10 + (trimmed[i] - '0');
+        i++;
+    }
+    if (v >= 1 && v <= 4) {
+        out_version = v;
+        return true;
+    }
+    return false;
+}
+
+static bool load_missions_from_sty(
+    const fs::path& sty_path,
+    const std::string& sty_label,
+    ExtraMissionPack& pack,
+    std::string& reason)
+{
+    std::string raw;
+    if (!read_text_file(sty_path, EXTRA_MANIFEST_MAX_BYTES, raw)) {
+        reason = "cannot read storyboard '" + sty_label + "' (missing or > 512 KB)";
+        return false;
+    }
+
+    struct StyRawMission {
+        int obj_id = 0;
+        int group_id = 0;
+        int parent = 0;
+        int parent_is_group = 0;
+        int district = -1;
+        std::string file;
+        std::string title;
+        std::string briefing;
+    };
+
+    std::vector<std::string> districts;
+    std::vector<StyRawMission> raw_missions;
+    std::unordered_set<int> seen_obj_ids;
+
+    int sty_version = 4;
+    bool in_districts = false;
+    bool in_missions = true; // missions appear at top of .sty before [districts]
+
+    // Split ONLY on '\n' (0x0A), stripping a single trailing '\r' from CRLF.
+    // Never split on bare internal '\r' because Darcis Shield and vanilla urban.sty
+    // encode multi-line briefing paragraphs using bare '\r'.
+    size_t pos = 0;
+    while (pos <= raw.size()) {
+        const size_t nl = raw.find('\n', pos);
+        size_t end = (nl == std::string::npos) ? raw.size() : nl;
+        if (end > pos && raw[end - 1] == '\r')
+            end--;
+
+        const std::string line = raw.substr(pos, end - pos);
+        const std::string trimmed = trim_hws(line);
+
+        if (nl == std::string::npos)
+            pos = raw.size() + 1;
+        else
+            pos = nl + 1;
+
+        // Skip empty lines (or lines containing only whitespace / bare '\r').
+        bool only_ws = true;
+        for (char c : trimmed) {
+            if (c != ' ' && c != '\t' && c != '\r') {
+                only_ws = false;
+                break;
+            }
+        }
+        if (only_ws)
+            continue;
+
+        // Comments: "//" or ";"
+        if ((trimmed.size() >= 2 && trimmed[0] == '/' && trimmed[1] == '/') || trimmed[0] == ';') {
+            try_parse_sty_version_comment(trimmed, sty_version);
+            continue;
+        }
+
+        // Section headers: [districts], [storyboard], [missions], [story]
+        if (trimmed.size() >= 2 && trimmed.front() == '[' && trimmed.back() == ']') {
+            in_districts = ascii_iequal(trimmed, "[districts]");
+            in_missions = ascii_iequal(trimmed, "[storyboard]")
+                || ascii_iequal(trimmed, "[missions]")
+                || ascii_iequal(trimmed, "[story]");
+            continue;
+        }
+
+        if (in_districts) {
+            const size_t eq = trimmed.find('=');
+            if (eq != std::string::npos) {
+                districts.push_back(trim_hws(trimmed.substr(0, eq)));
+            }
+            continue;
+        }
+
+        if (!in_missions)
+            continue;
+
+        // Split mission line on ':'.
+        std::vector<std::string> parts;
+        size_t p = 0;
+        while (true) {
+            const size_t colon = line.find(':', p);
+            if (colon == std::string::npos) {
+                parts.push_back(line.substr(p));
+                break;
+            }
+            parts.push_back(line.substr(p, colon - p));
+            p = colon + 1;
+        }
+
+        size_t min_parts = 10;
+        int idx_district = 6;
+        size_t idx_fn = 7;
+        size_t idx_title = 8;
+        size_t idx_brief = 9;
+        if (sty_version == 3) {
+            min_parts = 9;
+            idx_district = 5;
+            idx_fn = 6;
+            idx_title = 7;
+            idx_brief = 8;
+        } else if (sty_version == 2) {
+            min_parts = 10;
+            idx_district = -1;
+            idx_fn = 5;
+            idx_title = 8;
+            idx_brief = 9;
+        } else if (sty_version != 4) {
+            min_parts = 8;
+            idx_district = -1;
+            idx_fn = 5;
+            idx_title = 6;
+            idx_brief = 7;
+        }
+
+        if (parts.size() + 1 < min_parts)
+            continue;
+
+        StyRawMission m;
+        if (!parse_int_strict(parts[0], m.obj_id)
+            || !parse_int_strict(parts[1], m.group_id)
+            || !parse_int_strict(parts[2], m.parent)
+            || !parse_int_strict(parts[3], m.parent_is_group)) {
+            continue;
+        }
+        if (idx_district >= 0) {
+            if (!parse_int_strict(parts[(size_t)idx_district], m.district))
+                m.district = -1;
+        }
+
+        std::string fn = trim_hws(parts[idx_fn]);
+        if (fn.empty())
+            continue; // skip dummy root / placeholder rows with no .ucm
+
+        if (fn.find('/') == std::string::npos && fn.find('\\') == std::string::npos)
+            fn = "levels/" + fn;
+
+        char norm_file[512];
+        if (!EXTRA_MISSIONS_normalize_rel_path(fn.c_str(), norm_file, sizeof(norm_file))) {
+            fprintf(stderr, "%spack '%s': storyboard mission %d has unsafe file path '%s', skipped\n",
+                EXTRA_LOG_PREFIX, pack.pack_id.c_str(), m.obj_id, fn.c_str());
+            continue;
+        }
+        m.file = norm_file;
+        if (!has_ext_ci(m.file, ".ucm")) {
+            fprintf(stderr, "%spack '%s': storyboard mission %d file '%s' must end with '.ucm', skipped\n",
+                EXTRA_LOG_PREFIX, pack.pack_id.c_str(), m.obj_id, m.file.c_str());
+            continue;
+        }
+
+        if (!seen_obj_ids.insert(m.obj_id).second) {
+            fprintf(stderr, "%spack '%s': duplicate storyboard mission id %d, skipped\n",
+                EXTRA_LOG_PREFIX, pack.pack_id.c_str(), m.obj_id);
+            continue;
+        }
+
+        const std::string title_raw = trim_hws(parts[idx_title]);
+        m.title = title_raw.empty()
+            ? EXTRA_MISSIONS_utf8_to_display(file_stem(m.file))
+            : sty_text_to_display(title_raw);
+
+        std::string brief_raw;
+        if (parts.size() > idx_brief) {
+            brief_raw = parts[idx_brief];
+            for (size_t k = idx_brief + 1; k < parts.size(); k++) {
+                brief_raw.push_back(':');
+                brief_raw += parts[k];
+            }
+            brief_raw = trim_leading_hws(brief_raw);
+            for (char& ch : brief_raw) {
+                if (ch == '\r' || ch == '@')
+                    ch = '\n';
+            }
+            while (!brief_raw.empty() && (brief_raw.back() == ' ' || brief_raw.back() == '\t' || brief_raw.back() == '\n'))
+                brief_raw.pop_back();
+            m.briefing = sty_text_to_display(brief_raw);
+        }
+
+        raw_missions.push_back(std::move(m));
+    }
+
+    if (raw_missions.empty()) {
+        reason = "storyboard '" + sty_label + "' contains no valid mission entries";
+        return false;
+    }
+
+    std::unordered_map<int, std::vector<int>> group_members;
+    for (const StyRawMission& m : raw_missions) {
+        group_members[m.group_id].push_back(m.obj_id);
+    }
+
+    pack.missions.clear();
+    pack.missions.reserve(raw_missions.size());
+
+    for (const StyRawMission& m : raw_missions) {
+        ExtraMissionEntry entry;
+        entry.id = std::to_string(m.obj_id);
+        entry.file = m.file;
+        entry.title = m.title;
+        entry.briefing = m.briefing;
+
+        if (m.district >= 0 && (size_t)m.district < districts.size() && !districts[(size_t)m.district].empty())
+            entry.category = sty_text_to_display(districts[(size_t)m.district]);
+
+        if (m.parent_is_group != 0) {
+            auto git = group_members.find(m.parent);
+            if (git != group_members.end()) {
+                for (int member_id : git->second) {
+                    if (member_id != m.obj_id)
+                        entry.parents.push_back(std::to_string(member_id));
+                }
+            }
+        } else if (m.parent > 1 && m.parent != m.obj_id && seen_obj_ids.count(m.parent) > 0) {
+            // Vanilla frontend.cpp initializes mission_hierarchy[1] = 3 (pre-completed),
+            // so Parent <= 1 (or a missing placeholder parent) unlocks immediately.
+            entry.parents.push_back(std::to_string(m.parent));
+        }
+
+        // Pack-local-only briefing audio lookup (never fall back to vanilla campaign audio).
+        const std::string stem_brief = "talk2/" + file_stem(entry.file) + "_brief.wav";
+        if (pack_local_file_exists(pack.dir_utf8, stem_brief)) {
+            entry.briefing_voice = stem_brief;
+        } else if (const char* std_wav = sty_briefing_audio_for_obj_id(m.obj_id)) {
+            if (pack_local_file_exists(pack.dir_utf8, std_wav))
+                entry.briefing_voice = std_wav;
+        }
+
+        pack.missions.push_back(std::move(entry));
+    }
+
+    return true;
+}
+
+static void apply_mission_json_fields(const nlohmann::json& mobj, ExtraMissionEntry& entry, bool is_override)
+{
+    auto opt_str = [&](const char* key, std::string& out) {
+        auto it = mobj.find(key);
+        if (it != mobj.end() && it->is_string())
+            out = EXTRA_MISSIONS_utf8_to_display(it->get<std::string>());
+    };
+
+    auto par_it = mobj.find("parent");
+    if (par_it != mobj.end()) {
+        if (is_override)
+            entry.parents.clear();
+        if (!is_root_parent_token(*par_it)) {
+            if (par_it->is_array()) {
+                for (const auto& p : *par_it) {
+                    if (is_root_parent_token(p))
+                        continue;
+                    std::string pid;
+                    if (parse_id_value(p, pid))
+                        entry.parents.push_back(std::move(pid));
+                }
+            } else {
+                std::string pid;
+                if (parse_id_value(*par_it, pid))
+                    entry.parents.push_back(std::move(pid));
+            }
+        }
+    }
+
+    opt_str("title", entry.title);
+    if (entry.title.empty())
+        entry.title = EXTRA_MISSIONS_utf8_to_display(file_stem(entry.file));
+    opt_str("category", entry.category);
+    opt_str("briefing", entry.briefing);
+    opt_str("notes", entry.notes);
+
+    auto bv_it = mobj.find("briefing_voice");
+    if (bv_it != mobj.end() && bv_it->is_string()) {
+        const std::string val = bv_it->get<std::string>();
+        if (val.empty()) {
+            entry.briefing_voice.clear();
+        } else {
+            char norm_bv[512];
+            if (EXTRA_MISSIONS_normalize_rel_path(val.c_str(), norm_bv, sizeof(norm_bv)))
+                entry.briefing_voice = norm_bv;
+        }
+    }
+
+    auto hb_it = mobj.find("has_balrog");
+    if (hb_it != mobj.end() && hb_it->is_boolean())
+        entry.has_balrog = hb_it->get<bool>();
+
+    auto hn_it = mobj.find("has_bane");
+    if (hn_it != mobj.end() && hn_it->is_boolean())
+        entry.has_bane = hn_it->get<bool>();
+
+    auto sem_it = mobj.find("is_semtex");
+    if (sem_it != mobj.end() && sem_it->is_boolean())
+        entry.is_semtex = sem_it->get<bool>();
+    else if (!is_override)
+        entry.is_semtex = false;
+
+    auto vio_it = mobj.find("violence");
+    if (vio_it != mobj.end() && vio_it->is_boolean())
+        entry.violence = vio_it->get<bool>();
+    else if (!is_override)
+        entry.violence = true;
+
+    auto mm_it = mobj.find("music_mode");
+    if (mm_it != mobj.end() && mm_it->is_string())
+        entry.music_mode = parse_music_mode(mm_it->get<std::string>());
+}
+
 static bool read_pack_manifest(const fs::path& dir, ExtraMissionPack& pack, std::string& reason)
 {
+    pack.dir_utf8 = path_to_utf8(dir);
+    while (!pack.dir_utf8.empty() && pack.dir_utf8.back() == '/')
+        pack.dir_utf8.pop_back();
+
     std::error_code ec;
     const fs::path manifest = dir / EXTRA_MANIFEST_FILE;
     if (!fs::is_regular_file(manifest, ec)) {
-        reason = "no " + std::string(EXTRA_MANIFEST_FILE);
-        return false;
+        // Case C: no pack.json — auto-discover a Darcis Shield .sty storyboard.
+        fs::path sty_path;
+        std::string sty_rel;
+        if (!find_auto_storyboard(dir, pack.pack_id, sty_path, sty_rel)) {
+            reason = "no " + std::string(EXTRA_MANIFEST_FILE) + " or .sty storyboard";
+            return false;
+        }
+
+        pack.title = EXTRA_MISSIONS_utf8_to_display(humanize_pack_id(pack.pack_id));
+        pack.description = EXTRA_MISSIONS_utf8_to_display("Darcis Shield storyboard campaign (" + sty_rel + ")");
+        pack.order = 100;
+        pack.save_progress = true;
+        pack.carry_stats = true;
+
+        if (!load_missions_from_sty(sty_path, sty_rel, pack, reason))
+            return false;
+
+        apply_pack_localization_override(dir, pack);
+        validate_parent_graph(pack);
+        load_pack_save(pack);
+        return true;
     }
 
     std::string text;
@@ -704,106 +1369,118 @@ static bool read_pack_manifest(const fs::path& dir, ExtraMissionPack& pack, std:
     if (ss_it != j.end())
         parse_stats_obj(*ss_it, pack.starting_stats);
 
+    // Case B: pack.json references a .sty storyboard file (optional missions[] overrides).
+    bool loaded_storyboard = false;
+    auto sty_it = j.find("storyboard");
+    if (sty_it != j.end() && sty_it->is_string() && !sty_it->get<std::string>().empty()) {
+        char norm_sty[512];
+        if (!EXTRA_MISSIONS_normalize_rel_path(sty_it->get<std::string>().c_str(), norm_sty, sizeof(norm_sty))) {
+            reason = std::string(EXTRA_MANIFEST_FILE) + " has unsafe \"storyboard\" path";
+            return false;
+        }
+        char candidate[512];
+        const int n = snprintf(candidate, sizeof(candidate), "%s/%s", pack.dir_utf8.c_str(), norm_sty);
+        if (n <= 0 || n >= (int)sizeof(candidate)) {
+            reason = std::string(EXTRA_MANIFEST_FILE) + " \"storyboard\" path too long";
+            return false;
+        }
+        char resolved[512];
+        FILE_resolve_ci(candidate, resolved, sizeof(resolved));
+        if (!load_missions_from_sty(path_from_utf8(resolved), norm_sty, pack, reason))
+            return false;
+        loaded_storyboard = true;
+    }
+
     auto missions_it = j.find("missions");
-    if (missions_it == j.end() || !missions_it->is_array() || missions_it->empty()) {
-        reason = std::string(EXTRA_MANIFEST_FILE) + " has empty or missing \"missions\" array";
-        return false;
+    if (!loaded_storyboard) {
+        if (missions_it == j.end() || !missions_it->is_array() || missions_it->empty()) {
+            reason = std::string(EXTRA_MANIFEST_FILE) + " has empty or missing \"missions\" array";
+            return false;
+        }
     }
 
     std::unordered_set<std::string> seen_ids;
-    for (const auto& mobj : *missions_it) {
-        if (!mobj.is_object())
-            continue;
+    for (const ExtraMissionEntry& existing : pack.missions)
+        seen_ids.insert(existing.id);
 
-        ExtraMissionEntry entry;
-        auto id_it = mobj.find("id");
-        if (id_it == mobj.end() || !parse_id_value(*id_it, entry.id))
-            continue;
-        if (!seen_ids.insert(entry.id).second) {
-            fprintf(stderr, "%spack '%s': duplicate mission id '%s', skipped\n",
-                EXTRA_LOG_PREFIX, pack.pack_id.c_str(), entry.id.c_str());
-            continue;
-        }
+    if (missions_it != j.end() && missions_it->is_array()) {
+        for (const auto& mobj : *missions_it) {
+            if (!mobj.is_object())
+                continue;
 
-        auto file_it = mobj.find("file");
-        if (file_it == mobj.end() || !file_it->is_string())
-            continue;
-        char norm_file[512];
-        if (!EXTRA_MISSIONS_normalize_rel_path(file_it->get<std::string>().c_str(), norm_file, sizeof(norm_file))) {
-            fprintf(stderr, "%spack '%s': mission '%s' has unsafe file path, skipped\n",
-                EXTRA_LOG_PREFIX, pack.pack_id.c_str(), entry.id.c_str());
-            continue;
-        }
-        entry.file = norm_file;
-        const bool has_ucm_ext = entry.file.size() > 4
-            && ascii_iequal(entry.file.substr(entry.file.size() - 4), ".ucm");
-        if (!has_ucm_ext) {
-            fprintf(stderr, "%spack '%s': mission '%s' file '%s' must end with '.ucm', skipped\n",
-                EXTRA_LOG_PREFIX, pack.pack_id.c_str(), entry.id.c_str(), entry.file.c_str());
-            continue;
-        }
-        if (std::count(entry.file.begin(), entry.file.end(), '/') > 1) {
-            fprintf(stderr, "%spack '%s': warning: mission '%s' file '%s' has nested subdirectories (engine voice lookup expects one slash)\n",
-                EXTRA_LOG_PREFIX, pack.pack_id.c_str(), entry.id.c_str(), entry.file.c_str());
-        }
+            std::string entry_id;
+            auto id_it = mobj.find("id");
+            const bool has_id = (id_it != mobj.end() && parse_id_value(*id_it, entry_id));
 
-        auto par_it = mobj.find("parent");
-        if (par_it != mobj.end() && !is_root_parent_token(*par_it)) {
-            if (par_it->is_array()) {
-                for (const auto& p : *par_it) {
-                    if (is_root_parent_token(p))
-                        continue;
-                    std::string pid;
-                    if (parse_id_value(p, pid))
-                        entry.parents.push_back(std::move(pid));
-                }
-            } else {
-                std::string pid;
-                if (parse_id_value(*par_it, pid))
-                    entry.parents.push_back(std::move(pid));
+            std::string norm_file_str;
+            auto file_it = mobj.find("file");
+            if (file_it != mobj.end() && file_it->is_string() && !file_it->get<std::string>().empty()) {
+                char norm_file[512];
+                if (EXTRA_MISSIONS_normalize_rel_path(file_it->get<std::string>().c_str(), norm_file, sizeof(norm_file)))
+                    norm_file_str = norm_file;
             }
+
+            // When loaded from a storyboard, matching entries by id or file override fields in-place.
+            if (loaded_storyboard) {
+                ExtraMissionEntry* target = nullptr;
+                if (has_id) {
+                    for (ExtraMissionEntry& existing : pack.missions) {
+                        if (existing.id == entry_id) {
+                            target = &existing;
+                            break;
+                        }
+                    }
+                }
+                if (!target && !norm_file_str.empty()) {
+                    for (ExtraMissionEntry& existing : pack.missions) {
+                        if (ascii_iequal(existing.file, norm_file_str)) {
+                            target = &existing;
+                            break;
+                        }
+                    }
+                }
+                if (target) {
+                    apply_mission_json_fields(mobj, *target, true);
+                    continue;
+                }
+            }
+
+            if (!has_id)
+                continue;
+            if (!seen_ids.insert(entry_id).second) {
+                fprintf(stderr, "%spack '%s': duplicate mission id '%s', skipped\n",
+                    EXTRA_LOG_PREFIX, pack.pack_id.c_str(), entry_id.c_str());
+                continue;
+            }
+            if (file_it == mobj.end() || !file_it->is_string())
+                continue;
+            if (norm_file_str.empty()) {
+                fprintf(stderr, "%spack '%s': mission '%s' has unsafe file path, skipped\n",
+                    EXTRA_LOG_PREFIX, pack.pack_id.c_str(), entry_id.c_str());
+                continue;
+            }
+            if (!has_ext_ci(norm_file_str, ".ucm")) {
+                fprintf(stderr, "%spack '%s': mission '%s' file '%s' must end with '.ucm', skipped\n",
+                    EXTRA_LOG_PREFIX, pack.pack_id.c_str(), entry_id.c_str(), norm_file_str.c_str());
+                continue;
+            }
+            if (std::count(norm_file_str.begin(), norm_file_str.end(), '/') > 1) {
+                fprintf(stderr, "%spack '%s': warning: mission '%s' file '%s' has nested subdirectories (engine voice lookup expects one slash)\n",
+                    EXTRA_LOG_PREFIX, pack.pack_id.c_str(), entry_id.c_str(), norm_file_str.c_str());
+            }
+
+            ExtraMissionEntry entry;
+            entry.id = std::move(entry_id);
+            entry.file = std::move(norm_file_str);
+            apply_mission_json_fields(mobj, entry, false);
+            pack.missions.push_back(std::move(entry));
         }
-
-        opt_str(mobj, "title", entry.title);
-        if (entry.title.empty())
-            entry.title = EXTRA_MISSIONS_utf8_to_display(file_stem(entry.file));
-        opt_str(mobj, "category", entry.category);
-        opt_str(mobj, "briefing", entry.briefing);
-        opt_str(mobj, "notes", entry.notes);
-
-        auto bv_it = mobj.find("briefing_voice");
-        if (bv_it != mobj.end() && bv_it->is_string() && !bv_it->get<std::string>().empty()) {
-            char norm_bv[512];
-            if (EXTRA_MISSIONS_normalize_rel_path(bv_it->get<std::string>().c_str(), norm_bv, sizeof(norm_bv)))
-                entry.briefing_voice = norm_bv;
-        }
-
-        auto hb_it = mobj.find("has_balrog");
-        if (hb_it != mobj.end() && hb_it->is_boolean())
-            entry.has_balrog = hb_it->get<bool>();
-
-        auto hn_it = mobj.find("has_bane");
-        if (hn_it != mobj.end() && hn_it->is_boolean())
-            entry.has_bane = hn_it->get<bool>();
-
-        entry.is_semtex = opt_bool(mobj, "is_semtex", false);
-        entry.violence = opt_bool(mobj, "violence", true);
-
-        auto mm_it = mobj.find("music_mode");
-        if (mm_it != mobj.end() && mm_it->is_string())
-            entry.music_mode = parse_music_mode(mm_it->get<std::string>());
-
-        pack.missions.push_back(std::move(entry));
     }
 
     if (pack.missions.empty()) {
         reason = std::string(EXTRA_MANIFEST_FILE) + " contains no valid mission entries";
         return false;
     }
-
-    pack.dir_utf8 = path_to_utf8(dir);
-    while (!pack.dir_utf8.empty() && pack.dir_utf8.back() == '/')
-        pack.dir_utf8.pop_back();
 
     apply_pack_localization_override(dir, pack);
     validate_parent_graph(pack);
@@ -939,7 +1616,9 @@ bool EXTRA_MISSIONS_normalize_rel_path(const char* in, char* out, size_t out_siz
     if (!in || !out || out_size == 0)
         return false;
 
-    // Copy converting '\' -> '/'.
+    // Trim leading/trailing horizontal whitespace and copy converting '\' -> '/'.
+    while (*in == ' ' || *in == '\t')
+        in++;
     char tmp[512];
     size_t len = 0;
     for (const char* p = in; *p; p++) {
@@ -950,6 +1629,8 @@ bool EXTRA_MISSIONS_normalize_rel_path(const char* in, char* out, size_t out_siz
             return false;
         tmp[len++] = c;
     }
+    while (len > 0 && (tmp[len - 1] == ' ' || tmp[len - 1] == '\t'))
+        len--;
     tmp[len] = '\0';
 
     // Reject absolute paths (leading '/', UNC '//', or Windows drive letter 'C:...').
@@ -1046,6 +1727,21 @@ std::string EXTRA_MISSIONS_utf8_to_display(const std::string& utf8)
                 out.push_back((char)(unsigned char)b);
                 continue;
             }
+        }
+        // Fallback Latin-1 accented letters to crisp ASCII for FONT2D.
+        if (cp >= 0x00C0u && cp <= 0x00FFu) {
+            static constexpr const char* kLatin1Ascii[64] = {
+                "A", "A", "A", "A", "A", "A", "AE", "C",
+                "E", "E", "E", "E", "I", "I", "I", "I",
+                "D", "N", "O", "O", "O", "O", "O", "x",
+                "O", "U", "U", "U", "U", "Y", "Th", "ss",
+                "a", "a", "a", "a", "a", "a", "ae", "c",
+                "e", "e", "e", "e", "i", "i", "i", "i",
+                "d", "n", "o", "o", "o", "o", "o", "/",
+                "o", "u", "u", "u", "u", "y", "th", "y",
+            };
+            out += kLatin1Ascii[cp - 0x00C0u];
+            continue;
         }
         out.push_back('?');
     }
@@ -1328,6 +2024,10 @@ static bool launch_mission_entry(const ExtraMissionPack& pack, const ExtraMissio
     s_session.mission_id = mission.id;
     s_preview_pack_dir.clear();
 
+    // Force style.tma / instyle.tma / textype.txt / world & prim texture reload
+    // even if the pack level shares the same world number as the previous level.
+    TEXTURE_invalidate_world_cache();
+
     menu_state.stackpos = 0;
     menu_thrash = 0;
     return true;
@@ -1555,6 +2255,7 @@ bool EXTRA_MISSIONS_on_level_won(void)
     s_return_mission_id = s_session.mission_id;
     s_session.active = false;
     s_preview_pack_dir.clear();
+    TEXTURE_invalidate_world_cache();
     return true;
 }
 
@@ -1570,6 +2271,7 @@ bool EXTRA_MISSIONS_on_level_lost(void)
     s_return_mission_id = s_session.mission_id;
     s_session.active = false;
     s_preview_pack_dir.clear();
+    TEXTURE_invalidate_world_cache();
     return true;
 }
 
