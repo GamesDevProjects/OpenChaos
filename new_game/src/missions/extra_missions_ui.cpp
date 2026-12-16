@@ -10,10 +10,13 @@
 
 #include "feature_flags.h"
 #include "assets/sound_id.h" // S_MENU_CLICK_START, S_MENU_CLICK_END
+#include "assets/xlat_str.h" // XLAT_str_ptr, X_*_INCREASED
 #include "engine/audio/mfx.h" // MFX_play_stereo, MFX_QUICK_play, MFX_QUICK_stop, MFX_REPLACE
+#include "engine/graphics/graphics_engine/game_graphics_engine.h" // ge_is_ntsc
 #include "engine/graphics/pipeline/draw2d.h" // DRAW2D_Tri
 #include "engine/graphics/pipeline/poly.h" // POLY_frame_init, POLY_frame_draw, POLY_PAGE_FONT2D, POLY_PAGE_COLOUR_ALPHA
-#include "engine/graphics/text/font2d.h" // FONT2D_DrawString, FONT2D_DrawStringCentred, FONT2D_DrawStringRightJustifyNoWrap, FONT2D_GetLetterWidth
+#include "engine/graphics/text/font2d.h" // FONT2D_DrawString, FONT2D_DrawStringCentred, FONT2D_DrawStringRightJustify, FONT2D_DrawStrikethrough
+#include "engine/graphics/text/font2d_globals.h" // FONT2D_leftmost_x, FONT2D_rightmost_x
 #include "engine/graphics/text/menufont.h" // MENUFONT_Dimensions
 #include "engine/input/input_frame.h" // input_key_just_pressed
 #include "engine/platform/sdl3_bridge.h" // sdl3_get_ticks
@@ -21,7 +24,7 @@
 #include "game/input_actions.h" // INPUT_MASK_*
 #include "localization/localization.h" // LOC_own, LOC_own_menu
 #include "missions/mission.h" // MISSION_FLAG_*
-#include "ui/frontend/frontend.h" // FE_*, OT_BUTTON, BIG_FONT_SCALE, SMALL_FONT_SCALE, FRONTEND_init_xition, FRONTEND_kibble_flurry, FRONTEND_stop_xition
+#include "ui/frontend/frontend.h" // FE_*, OT_BUTTON, BIG_FONT_SCALE, SMALL_FONT_SCALE, FRONTEND_draw_button, FRONTEND_init_xition, FRONTEND_kibble_flurry, FRONTEND_stop_xition
 #include "ui/frontend/frontend_globals.h" // menu_data, menu_state, fade_state, fade_mode, fade_rgb, menu_mode_queued
 #include "ui/hud/panel.h" // PANEL_draw_quad
 
@@ -74,6 +77,12 @@ constexpr int BRIEF_VISIBLE_LINES = 18;
 constexpr int BRIEF_WRAP_WIDTH = 568;
 constexpr int BRIEF_PAGE_STEP = 10;
 
+// Native storyboard briefing layout (matches vanilla FE_BRIEFING x=20..400, y=100)
+constexpr int STORY_BRIEF_TEXT_X = 20;
+constexpr int STORY_BRIEF_TEXT_Y0 = 100;
+constexpr int STORY_BRIEF_WRAP_WIDTH = 380;
+constexpr int STORY_BRIEF_VISIBLE_LINES = 19;
+
 // Colours (0xRRGGBB for FONT2D)
 constexpr ULONG COL_WHITE = 0xFFFFFFu;
 constexpr ULONG COL_DIM = 0x99AABB;
@@ -98,6 +107,7 @@ static int s_pack_scroll = 0;
 static int s_mission_scroll = 0;
 static int s_brief_scroll = 0;
 static std::vector<StyledLine> s_brief_lines;
+static bool s_brief_is_storyboard = false;
 static bool s_brief_can_launch = false;
 static std::string s_brief_block_reason;
 static uint64_t s_launch_error_until_ms = 0;
@@ -363,22 +373,35 @@ static void build_briefing_lines(const ExtraMissionPack& pack, const ExtraMissio
 {
     s_brief_lines.clear();
     s_brief_scroll = 0;
+    s_brief_is_storyboard = pack.is_storyboard;
     s_brief_can_launch = meta.can_launch;
     s_brief_block_reason.clear();
+
+    if (!meta.file_exists)
+        s_brief_block_reason = LOC_own("CANNOT LAUNCH: MISSION FILE NOT FOUND");
+    else if (meta.is_stub)
+        s_brief_block_reason = LOC_own("CANNOT LAUNCH: INVALID STUB");
+    else if (meta.missing_map)
+        s_brief_block_reason = LOC_own("CANNOT LAUNCH: MISSING MAP");
+
+    // Storyboard (.sty) campaigns display pure campaign briefings matching the
+    // vanilla briefing screen (no metadata panel, no extra technical clutter).
+    if (pack.is_storyboard) {
+        if (!mission.briefing.empty())
+            append_wrapped_lines(s_brief_lines, mission.briefing, STORY_BRIEF_WRAP_WIDTH, COL_WHITE);
+        return;
+    }
 
     char buf[256];
 
     // 1. Critical blocking status banners.
     if (!meta.file_exists) {
-        s_brief_block_reason = LOC_own("CANNOT LAUNCH: MISSION FILE NOT FOUND");
         s_brief_lines.push_back({ "[ERROR] " + s_brief_block_reason, COL_ERROR });
     } else if (meta.is_stub) {
-        s_brief_block_reason = LOC_own("CANNOT LAUNCH: INVALID STUB");
         snprintf(buf, sizeof(buf), "[ERROR] STUB / TOO SMALL (v%d, %llu bytes)",
             (int)meta.version, (unsigned long long)meta.file_size);
         s_brief_lines.push_back({ buf, COL_ERROR });
     } else if (meta.missing_map) {
-        s_brief_block_reason = LOC_own("CANNOT LAUNCH: MISSING MAP");
         snprintf(buf, sizeof(buf), "[ERROR] MISSING MAP (.iam): %s",
             meta.map_name.empty() ? "(none)" : meta.map_name.c_str());
         s_brief_lines.push_back({ buf, COL_ERROR });
@@ -678,6 +701,150 @@ static void render_packs_screen(void)
     draw_shadow_centred(LOC_own("ENTER: OPEN PACK   ESC: BACK"), 320, 448, COL_FOOTER, fade);
 }
 
+// Active districts on the overworld map (sorted by screen X, matching FRONTEND_districts).
+struct MapDistrictView {
+    size_t district_idx = 0;
+    std::vector<int> unlocked_cursors; // indices into EXTRA_MISSIONS_unlocked_indices(*pack)
+    bool has_uncompleted = false;
+};
+
+static std::vector<MapDistrictView> build_map_districts(
+    const ExtraMissionPack& pack,
+    const std::vector<size_t>& unlocked)
+{
+    std::vector<MapDistrictView> views;
+    views.reserve(pack.districts.size());
+
+    for (size_t di = 0; di < pack.districts.size(); di++) {
+        const int did = pack.districts[di].id;
+        MapDistrictView view;
+        view.district_idx = di;
+        for (size_t u = 0; u < unlocked.size(); u++) {
+            const ExtraMissionEntry& m = pack.missions[unlocked[u]];
+            if (m.district_id == did) {
+                view.unlocked_cursors.push_back((int)u);
+                if (!EXTRA_MISSIONS_is_mission_completed(pack, m))
+                    view.has_uncompleted = true;
+            }
+        }
+        if (!view.unlocked_cursors.empty())
+            views.push_back(std::move(view));
+    }
+    return views;
+}
+
+static void find_map_selection(
+    const std::vector<MapDistrictView>& views,
+    int unlocked_cursor,
+    int& out_view_idx,
+    int& out_local_idx)
+{
+    out_view_idx = 0;
+    out_local_idx = 0;
+    for (size_t vi = 0; vi < views.size(); vi++) {
+        for (size_t li = 0; li < views[vi].unlocked_cursors.size(); li++) {
+            if (views[vi].unlocked_cursors[li] == unlocked_cursor) {
+                out_view_idx = (int)vi;
+                out_local_idx = (int)li;
+                return;
+            }
+        }
+    }
+}
+
+static void render_missions_map_screen(const ExtraMissionPack& pack, const std::vector<size_t>& unlocked)
+{
+    // Match vanilla FE_MAPSCREEN: only draw district dots/labels once the map
+    // wipe reaches full opacity (fade_state == 63) or while fading out (fade_mode == 2).
+    if (fade_mode != 2 && fade_state != 63)
+        return;
+
+    const std::vector<MapDistrictView> views = build_map_districts(pack, unlocked);
+    if (views.empty())
+        return;
+
+    const SWORD fade = current_text_fade();
+
+    // Bottom stats bar (CON / STA / STR / REF), matching FRONTEND_draw_districts().
+    {
+        const ExtraMissionStats& st = (pack.save_progress && pack.carry_stats)
+            ? pack.save.darci
+            : pack.starting_stats;
+        CBYTE str2[200];
+        snprintf(str2, sizeof(str2), "%s: %03d  %s: %03d  %s: %03d  %s: %03d",
+            XLAT_str_ptr(X_CON_INCREASED), (int)st.constitution,
+            XLAT_str_ptr(X_STA_INCREASED), (int)st.stamina,
+            XLAT_str_ptr(X_STR_INCREASED), (int)st.strength,
+            XLAT_str_ptr(X_REF_INCREASED), (int)st.skill);
+        const SLONG y_pos = ge_is_ntsc() ? 434 : 454;
+        FONT2D_DrawStringCentred(str2, 320 + 2, y_pos + 2, 0x000000, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+        FONT2D_DrawStringCentred(str2, 320, y_pos, 0xffffff, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+    }
+
+    int sel_view = 0;
+    int sel_local = 0;
+    find_map_selection(views, EXTRA_MISSIONS_selected_mission_cursor(), sel_view, sel_local);
+
+    // Flash the district containing the earliest uncompleted mission in storyboard order.
+    int flash_view = -1;
+    int best_mission_order = (int)pack.missions.size() + 1;
+    for (size_t vi = 0; vi < views.size(); vi++) {
+        for (int ucur : views[vi].unlocked_cursors) {
+            const size_t midx = unlocked[(size_t)ucur];
+            if (!EXTRA_MISSIONS_is_mission_completed(pack, pack.missions[midx])
+                && (int)midx < best_mission_order) {
+                best_mission_order = (int)midx;
+                flash_view = (int)vi;
+            }
+        }
+    }
+
+    for (size_t vi = 0; vi < views.size(); vi++) {
+        const MapDistrictView& v = views[vi];
+        const ExtraDistrict& d = pack.districts[v.district_idx];
+        const bool is_sel = ((int)vi == sel_view);
+        const UBYTE is_flash = ((int)vi == flash_view) ? UC_TRUE : UC_FALSE;
+
+        if (v.has_uncompleted) {
+            FRONTEND_draw_button(d.x, d.y, is_sel ? 5 : 6, is_flash);
+        } else {
+            FRONTEND_draw_button(d.x, d.y, (UBYTE)(is_sel ? 1 : 0) | 4, is_flash);
+        }
+
+        if (is_sel) {
+            const SLONG x = d.x;
+            SLONG y = d.y;
+            const int count = (int)v.unlocked_cursors.size();
+            if (count > 1 && y + (count - 1) * 20 > 410)
+                y = std::max<SLONG>(80, 410 - (count - 1) * 20);
+
+            for (int j = 0; j < count; j++) {
+                const ExtraMissionEntry& m = pack.missions[unlocked[(size_t)v.unlocked_cursors[(size_t)j]]];
+                const bool done = pack.save_progress && EXTRA_MISSIONS_is_mission_completed(pack, m);
+                const ULONG rgb = (j == sel_local) ? 0xffffffu : 0x667788u;
+                CBYTE* title = const_cast<CBYTE*>(m.title.c_str());
+
+                if (x > 320) {
+                    FONT2D_DrawStringRightJustify(title, x + 18 + 2, y + 2, 0x000000, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+                    FONT2D_DrawStringRightJustify(title, x + 18, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+                    if (done) {
+                        FONT2D_DrawStrikethrough(FONT2D_leftmost_x + 2 - 5, x + 2 + 25, y + 2, 0x000000, 256, POLY_PAGE_FONT2D, fade, UC_FALSE);
+                        FONT2D_DrawStrikethrough(FONT2D_leftmost_x - 5, x + 25, y, rgb, 256, POLY_PAGE_FONT2D, fade, UC_TRUE);
+                    }
+                } else {
+                    FONT2D_DrawString(title, x + 32 + 2, y + 2, 0x000000, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+                    FONT2D_DrawString(title, x + 32, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+                    if (done) {
+                        FONT2D_DrawStrikethrough(x + 2 + 15, FONT2D_rightmost_x + 2 + 30, y + 2, 0x000000, 256, POLY_PAGE_FONT2D, fade, UC_FALSE);
+                        FONT2D_DrawStrikethrough(x + 15, FONT2D_rightmost_x + 30, y, rgb, 256, POLY_PAGE_FONT2D, fade, UC_TRUE);
+                    }
+                }
+                y += 20;
+            }
+        }
+    }
+}
+
 static void render_missions_screen(void)
 {
     const SWORD fade = current_text_fade();
@@ -689,6 +856,11 @@ static void render_missions_screen(void)
 
     const std::vector<size_t> unlocked = EXTRA_MISSIONS_unlocked_indices(*pack);
     const int total = (int)unlocked.size();
+
+    if (EXTRA_MISSIONS_current_pack_uses_map() && total > 0) {
+        render_missions_map_screen(*pack, unlocked);
+        return;
+    }
 
     if (total == 0) {
         draw_panel((float)MISSION_LIST_X1, (float)MISSION_LIST_Y1, (float)MISSION_LIST_X2, (float)MISSION_LIST_Y2, 0xB80A1018u);
@@ -787,6 +959,38 @@ static void render_missions_screen(void)
 
 static void render_brief_screen(void)
 {
+    if (s_brief_is_storyboard) {
+        const SWORD fade = (SWORD)std::clamp<SLONG>(255 - (fade_state << 2), 0, 255);
+        const int total_lines = (int)s_brief_lines.size();
+        const int max_scroll = std::max(0, total_lines - STORY_BRIEF_VISIBLE_LINES);
+        s_brief_scroll = std::clamp(s_brief_scroll, 0, max_scroll);
+
+        const int visible = std::min(total_lines - s_brief_scroll, STORY_BRIEF_VISIBLE_LINES);
+        for (int i = 0; i < visible; i++) {
+            const StyledLine& ln = s_brief_lines[(size_t)(s_brief_scroll + i)];
+            if (!ln.text.empty()) {
+                CBYTE* s = const_cast<CBYTE*>(ln.text.c_str());
+                const SLONG y = STORY_BRIEF_TEXT_Y0 + i * BRIEF_LINE_PITCH;
+                FONT2D_DrawString(s, STORY_BRIEF_TEXT_X + 2, y + 2, 0x000000, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+                FONT2D_DrawString(s, STORY_BRIEF_TEXT_X, y, fade_rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+            }
+        }
+
+        if (total_lines > STORY_BRIEF_VISIBLE_LINES) {
+            if (s_brief_scroll > 0)
+                DRAW2D_Tri(210, 84, 220, 94, 200, 94, fade_rgb, 0);
+            if (s_brief_scroll < max_scroll)
+                DRAW2D_Tri(210, 456, 220, 446, 200, 446, fade_rgb, 0);
+        }
+
+        if (!s_brief_can_launch && !s_brief_block_reason.empty()) {
+            const uint64_t now = sdl3_get_ticks();
+            const bool flash = (now < s_launch_error_until_ms) && ((now / 120u) & 1u);
+            draw_shadow_centred(s_brief_block_reason.c_str(), 320, 450, flash ? COL_WHITE : COL_ERROR, fade);
+        }
+        return;
+    }
+
     const SWORD fade = current_text_fade();
 
     const int total_lines = (int)s_brief_lines.size();
@@ -967,6 +1171,8 @@ bool EXTRA_MISSIONS_handle_input(SLONG input, UBYTE any_button, UBYTE* out_res)
     const bool end_key = input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY);
     const bool nav_up = (input & INPUT_MASK_FORWARDS) != 0;
     const bool nav_dn = (input & INPUT_MASK_BACKWARDS) != 0;
+    const bool nav_lt = (input & INPUT_MASK_LEFT) != 0;
+    const bool nav_rt = (input & INPUT_MASK_RIGHT) != 0;
 
     if (cancel) {
         if (fade_mode != 6)
@@ -1014,7 +1220,18 @@ bool EXTRA_MISSIONS_handle_input(SLONG input, UBYTE any_button, UBYTE* out_res)
             if (confirm && (fade_mode & 3) != 2) {
                 MFX_play_stereo(0, S_MENU_CLICK_END, MFX_REPLACE);
                 FRONTEND_stop_xition();
-                EXTRA_MISSIONS_set_selected_mission_cursor(0);
+                int init_cursor = 0;
+                const ExtraMissionPack* chosen = EXTRA_MISSIONS_current_pack();
+                if (chosen && chosen->is_storyboard) {
+                    const std::vector<size_t> unlocked = EXTRA_MISSIONS_unlocked_indices(*chosen);
+                    for (size_t u = 0; u < unlocked.size(); u++) {
+                        if (!EXTRA_MISSIONS_is_mission_completed(*chosen, chosen->missions[unlocked[u]])) {
+                            init_cursor = (int)u;
+                            break;
+                        }
+                    }
+                }
+                EXTRA_MISSIONS_set_selected_mission_cursor(init_cursor);
                 s_mission_scroll = 0;
                 FRONTEND_kibble_flurry();
                 menu_mode_queued = FE_EXTRA_MISSIONS;
@@ -1029,25 +1246,68 @@ bool EXTRA_MISSIONS_handle_input(SLONG input, UBYTE any_button, UBYTE* out_res)
         const std::vector<size_t> unlocked = pack ? EXTRA_MISSIONS_unlocked_indices(*pack) : std::vector<size_t> {};
         const int total = (int)unlocked.size();
         if (total > 0) {
-            int sel = EXTRA_MISSIONS_selected_mission_cursor();
-            int next_sel = sel;
-            if (home_key)
-                next_sel = 0;
-            else if (end_key)
-                next_sel = total - 1;
-            else if (page_up)
-                next_sel = std::max(0, sel - MISSION_LIST_VISIBLE);
-            else if (page_dn)
-                next_sel = std::min(total - 1, sel + MISSION_LIST_VISIBLE);
-            else if (nav_up)
-                next_sel = (sel > 0) ? (sel - 1) : (total - 1);
-            else if (nav_dn)
-                next_sel = (sel + 1 < total) ? (sel + 1) : 0;
+            if (EXTRA_MISSIONS_current_pack_uses_map()) {
+                const std::vector<MapDistrictView> views = build_map_districts(*pack, unlocked);
+                if (!views.empty()) {
+                    int sel_view = 0;
+                    int sel_local = 0;
+                    find_map_selection(views, EXTRA_MISSIONS_selected_mission_cursor(), sel_view, sel_local);
 
-            if (next_sel != sel) {
-                MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
-                EXTRA_MISSIONS_set_selected_mission_cursor(next_sel);
-                clamp_mission_scroll(total);
+                    int next_view = sel_view;
+                    int next_local = sel_local;
+
+                    if (nav_lt && sel_view > 0) {
+                        next_view = sel_view - 1;
+                        next_local = 0;
+                        for (size_t j = 0; j < views[(size_t)next_view].unlocked_cursors.size(); j++) {
+                            const size_t midx = unlocked[(size_t)views[(size_t)next_view].unlocked_cursors[j]];
+                            if (!EXTRA_MISSIONS_is_mission_completed(*pack, pack->missions[midx])) {
+                                next_local = (int)j;
+                                break;
+                            }
+                        }
+                    } else if (nav_rt && sel_view + 1 < (int)views.size()) {
+                        next_view = sel_view + 1;
+                        next_local = 0;
+                        for (size_t j = 0; j < views[(size_t)next_view].unlocked_cursors.size(); j++) {
+                            const size_t midx = unlocked[(size_t)views[(size_t)next_view].unlocked_cursors[j]];
+                            if (!EXTRA_MISSIONS_is_mission_completed(*pack, pack->missions[midx])) {
+                                next_local = (int)j;
+                                break;
+                            }
+                        }
+                    } else if (nav_up && sel_local > 0) {
+                        next_local = sel_local - 1;
+                    } else if (nav_dn && sel_local + 1 < (int)views[(size_t)sel_view].unlocked_cursors.size()) {
+                        next_local = sel_local + 1;
+                    }
+
+                    if (next_view != sel_view || next_local != sel_local) {
+                        MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+                        EXTRA_MISSIONS_set_selected_mission_cursor(views[(size_t)next_view].unlocked_cursors[(size_t)next_local]);
+                    }
+                }
+            } else {
+                int sel = EXTRA_MISSIONS_selected_mission_cursor();
+                int next_sel = sel;
+                if (home_key)
+                    next_sel = 0;
+                else if (end_key)
+                    next_sel = total - 1;
+                else if (page_up)
+                    next_sel = std::max(0, sel - MISSION_LIST_VISIBLE);
+                else if (page_dn)
+                    next_sel = std::min(total - 1, sel + MISSION_LIST_VISIBLE);
+                else if (nav_up)
+                    next_sel = (sel > 0) ? (sel - 1) : (total - 1);
+                else if (nav_dn)
+                    next_sel = (sel + 1 < total) ? (sel + 1) : 0;
+
+                if (next_sel != sel) {
+                    MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+                    EXTRA_MISSIONS_set_selected_mission_cursor(next_sel);
+                    clamp_mission_scroll(total);
+                }
             }
 
             if (confirm && (fade_mode & 3) != 2) {
@@ -1062,7 +1322,8 @@ bool EXTRA_MISSIONS_handle_input(SLONG input, UBYTE any_button, UBYTE* out_res)
     }
 
     if (mode == FE_EXTRA_BRIEF) {
-        const int max_scroll = std::max(0, (int)s_brief_lines.size() - BRIEF_VISIBLE_LINES);
+        const int vis_lines = s_brief_is_storyboard ? STORY_BRIEF_VISIBLE_LINES : BRIEF_VISIBLE_LINES;
+        const int max_scroll = std::max(0, (int)s_brief_lines.size() - vis_lines);
         if (max_scroll > 0) {
             int next_scroll = s_brief_scroll;
             if (home_key)

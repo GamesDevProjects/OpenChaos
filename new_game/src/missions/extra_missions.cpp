@@ -992,6 +992,7 @@ static bool load_missions_from_sty(
     };
 
     std::vector<std::string> districts;
+    std::vector<ExtraDistrict> map_districts;
     std::vector<StyRawMission> raw_missions;
     std::unordered_set<int> seen_obj_ids;
 
@@ -1046,7 +1047,26 @@ static bool load_missions_from_sty(
         if (in_districts) {
             const size_t eq = trimmed.find('=');
             if (eq != std::string::npos) {
-                districts.push_back(trim_hws(trimmed.substr(0, eq)));
+                const int d_id = (int)districts.size();
+                const std::string d_name = trim_hws(trimmed.substr(0, eq));
+                districts.push_back(d_name);
+
+                // Parse map coordinates "Name=X,Y" matching FRONTEND_districts().
+                const std::string coords = trim_hws(trimmed.substr(eq + 1));
+                const size_t comma = coords.find(',');
+                int mapx = 0;
+                int mapy = 0;
+                if (!d_name.empty() && comma != std::string::npos
+                    && parse_int_strict(coords.substr(0, comma), mapx)
+                    && parse_int_strict(coords.substr(comma + 1), mapy)
+                    && mapx > 0 && mapy > 0) {
+                    ExtraDistrict ed;
+                    ed.id = d_id;
+                    ed.name = sty_text_to_display(d_name);
+                    ed.x = mapx - 16;
+                    ed.y = mapy - 32;
+                    map_districts.push_back(std::move(ed));
+                }
             }
             continue;
         }
@@ -1168,6 +1188,11 @@ static bool load_missions_from_sty(
         group_members[m.group_id].push_back(m.obj_id);
     }
 
+    pack.is_storyboard = true;
+    std::stable_sort(map_districts.begin(), map_districts.end(),
+        [](const ExtraDistrict& a, const ExtraDistrict& b) { return a.x < b.x; });
+    pack.districts = std::move(map_districts);
+
     pack.missions.clear();
     pack.missions.reserve(raw_missions.size());
 
@@ -1177,6 +1202,7 @@ static bool load_missions_from_sty(
         entry.file = m.file;
         entry.title = m.title;
         entry.briefing = m.briefing;
+        entry.district_id = m.district;
 
         if (m.district >= 0 && (size_t)m.district < districts.size() && !districts[(size_t)m.district].empty())
             entry.category = sty_text_to_display(districts[(size_t)m.district]);
@@ -1898,6 +1924,29 @@ bool EXTRA_MISSIONS_is_active(void)
     return g_feature_flags.ext_extra_missions && s_session.active;
 }
 
+bool EXTRA_MISSIONS_current_pack_uses_map(void)
+{
+    if (!g_feature_flags.ext_extra_missions)
+        return false;
+    const ExtraMissionPack* pack = EXTRA_MISSIONS_current_pack();
+    if (!pack || !pack->is_storyboard || pack->districts.empty() || pack->missions.empty())
+        return false;
+    // Use the overworld map only when every mission in the storyboard maps to
+    // a valid district coordinate (so no mission can become unreachable).
+    for (const ExtraMissionEntry& m : pack->missions) {
+        bool found = false;
+        for (const ExtraDistrict& d : pack->districts) {
+            if (d.id == m.district_id) {
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            return false;
+    }
+    return true;
+}
+
 bool EXTRA_MISSIONS_resolve_asset(const char* rel_path, char* out, size_t out_size)
 {
     if (!g_feature_flags.ext_extra_missions || !rel_path || !out || out_size == 0)
@@ -2302,14 +2351,43 @@ bool EXTRA_MISSIONS_on_frontend_init(void)
     s_selected_pack = pack_idx;
     const ExtraMissionPack& pack = s_packs[(size_t)pack_idx];
     const std::vector<size_t> unlocked = EXTRA_MISSIONS_unlocked_indices(pack);
-    for (size_t i = 0; i < unlocked.size(); i++) {
-        if (pack.missions[unlocked[i]].id == s_return_mission_id) {
-            s_selected_mission = (int)i;
-            break;
+    int target_cursor = -1;
+    const bool just_completed = pack.save.completed.count(s_return_mission_id) > 0;
+    if (just_completed) {
+        // Prefer a newly unlocked (uncompleted) mission whose parent is the mission we just beat.
+        for (size_t i = 0; i < unlocked.size(); i++) {
+            const ExtraMissionEntry& m = pack.missions[unlocked[i]];
+            if (EXTRA_MISSIONS_is_mission_completed(pack, m))
+                continue;
+            for (const std::string& pid : m.parents) {
+                if (pid == s_return_mission_id) {
+                    target_cursor = (int)i;
+                    break;
+                }
+            }
+            if (target_cursor >= 0)
+                break;
+        }
+        // Otherwise pick the earliest remaining uncompleted unlocked mission.
+        if (target_cursor < 0) {
+            for (size_t i = 0; i < unlocked.size(); i++) {
+                if (!EXTRA_MISSIONS_is_mission_completed(pack, pack.missions[unlocked[i]])) {
+                    target_cursor = (int)i;
+                    break;
+                }
+            }
+        }
+    }
+    if (target_cursor < 0) {
+        for (size_t i = 0; i < unlocked.size(); i++) {
+            if (pack.missions[unlocked[i]].id == s_return_mission_id) {
+                target_cursor = (int)i;
+                break;
+            }
         }
     }
     if (!unlocked.empty())
-        s_selected_mission = std::clamp(s_selected_mission, 0, (int)unlocked.size() - 1);
+        s_selected_mission = (target_cursor >= 0) ? target_cursor : std::clamp(s_selected_mission, 0, (int)unlocked.size() - 1);
     else
         s_selected_mission = 0;
 

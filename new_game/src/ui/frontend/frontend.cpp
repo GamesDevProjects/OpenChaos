@@ -372,6 +372,9 @@ void FRONTEND_init_xition(void)
     case FE_MAPSCREEN:
         screenfull = screenfull_map;
         break;
+    case FE_EXTRA_MISSIONS:
+        screenfull = EXTRA_MISSIONS_current_pack_uses_map() ? screenfull_map : screenfull_config;
+        break;
     case FE_MAINMENU:
         screenfull = screenfull_back;
         break;
@@ -443,6 +446,9 @@ void FRONTEND_stop_xition()
         break;
     case FE_MAPSCREEN:
         ge_set_background_override(screenfull_map);
+        break;
+    case FE_EXTRA_MISSIONS:
+        ge_set_background_override(EXTRA_MISSIONS_current_pack_uses_map() ? screenfull_map : screenfull_config);
         break;
     default:
         if (menu_state.mode >= 100 || menu_state.mode == FE_EXTRA_BRIEF) {
@@ -674,7 +680,10 @@ void FRONTEND_kibble_init_one(Kibble* k, UBYTE type)
     }
 
     if (!(type & 128)) {
-        if ((menu_state.mode == FE_MAPSCREEN) || (menu_state.mode >= 100) || (menu_state.mode == FE_EXTRA_BRIEF))
+        if ((menu_state.mode == FE_MAPSCREEN)
+            || (menu_state.mode == FE_EXTRA_MISSIONS && EXTRA_MISSIONS_current_pack_uses_map())
+            || (menu_state.mode >= 100)
+            || (menu_state.mode == FE_EXTRA_BRIEF))
             return;
     }
     switch (type & 0x7f) {
@@ -1185,6 +1194,9 @@ void FRONTEND_MissionHierarchy(CBYTE* script)
             break;
         case FE_MAPSCREEN:
             ge_set_background_override(screenfull_map);
+            break;
+        case FE_EXTRA_MISSIONS:
+            ge_set_background_override(EXTRA_MISSIONS_current_pack_uses_map() ? screenfull_map : screenfull_config);
             break;
         default:
             ge_set_background_override(screenfull_brief);
@@ -2167,18 +2179,16 @@ void FRONTEND_display_overlay()
     if (menu_state.title && (menu_state.mode != FE_MAINMENU)) {
         BOOL dir;
         x2 = SIN(fade_state << 3) >> 10;
-        switch (menu_state.mode) {
-        case FE_MAPSCREEN:
+        if (menu_state.mode == FE_MAPSCREEN
+            || (menu_state.mode == FE_EXTRA_MISSIONS && EXTRA_MISSIONS_current_pack_uses_map())) {
             MENUFONT_Dimensions(menu_state.title, x, y, -1, BIG_FONT_SCALE);
             x = 560 - x;
             x2 = (x2 * 10) - 63;
             dir = 0;
-            break;
-        default:
+        } else {
             x = 80;
             x2 = 642 - (x2 * 10);
             dir = 1;
-            break;
         }
         FontPage = POLY_PAGE_NEWFONT;
         FRONTEND_draw_title(x + 2, 44, x2, menu_state.title, 0, dir);

@@ -16,6 +16,11 @@
 // across GS_REPLAY restarts and quick loads; cleared on win/loss/abort/failure).
 bool EXTRA_MISSIONS_is_active(void);
 
+// True when the currently selected Extra Mission pack is a .sty storyboard
+// campaign with valid overworld district map coordinates (so FE_EXTRA_MISSIONS
+// uses the native Union City map screen instead of the list screen).
+bool EXTRA_MISSIONS_current_pack_uses_map(void);
+
 // Inserts the "Extra Mission" button into FE_MAINMENU at index 3 (right after
 // Save Game at index 2 so vanilla AllowSave logic is untouched). No-op when
 // g_feature_flags.ext_extra_missions is false.
@@ -96,6 +101,13 @@ struct ExtraMissionStats {
     UBYTE stamina = 0;
 };
 
+struct ExtraDistrict {
+    int id = -1; // 0-based index in .sty [districts]
+    std::string name; // display text in active font codepage
+    int x = 0; // screen coordinate (mapx - 16, matching FRONTEND_districts)
+    int y = 0; // screen coordinate (mapy - 32, matching FRONTEND_districts)
+};
+
 struct ExtraMissionEntry {
     std::string id;
     std::vector<std::string> parents; // empty = root (always unlocked)
@@ -105,6 +117,7 @@ struct ExtraMissionEntry {
     std::string briefing;
     std::string briefing_voice; // normalized relative path or empty
     std::string notes;
+    int district_id = -1; // .sty district index (-1 if unassigned)
     std::optional<bool> has_balrog;
     std::optional<bool> has_bane;
     bool is_semtex = false;
@@ -124,6 +137,7 @@ struct ExtraMissionPack {
     std::string pack_id;
     std::string dir_utf8; // pack directory path (UTF-8, forward slashes, no trailing slash)
     bool user_folder = false;
+    bool is_storyboard = false; // true when loaded from a Darcis Shield / Urban Chaos .sty
     int order = 100;
     std::string title;
     std::string author;
@@ -131,6 +145,7 @@ struct ExtraMissionPack {
     bool save_progress = true;
     bool carry_stats = true;
     ExtraMissionStats starting_stats;
+    std::vector<ExtraDistrict> districts; // sorted by screen x (matching FRONTEND_districts)
     std::vector<ExtraMissionEntry> missions;
     ExtraPackSaveState save;
 };
