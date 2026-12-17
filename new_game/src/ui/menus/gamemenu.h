@@ -29,6 +29,9 @@ SLONG GAMEMENU_process(void);
 // uc_orig: GAMEMENU_is_paused (fallen/Headers/gamemenu.h)
 SLONG GAMEMENU_is_paused(void);
 
+// Returns true while the end-of-mission score overlay (GAMEMENU_MENU_TYPE_WON) is open.
+bool GAMEMENU_is_won_screen(void);
+
 // Returns an 8-bit fixed-point slowdown multiplier. 0 = fully paused, 256 = normal speed.
 // uc_orig: GAMEMENU_slowdown_mul (fallen/Headers/gamemenu.h)
 SLONG GAMEMENU_slowdown_mul(void);

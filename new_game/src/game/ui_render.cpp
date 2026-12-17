@@ -33,6 +33,28 @@ extern BOOL allow_debug_keys;
 // cheat == 2 enables the FPS / position overlay (was inside OVERLAY_handle).
 extern UBYTE cheat;
 
+// True only while game_loop()'s gameplay while-loop is running.
+static bool s_in_gameplay_loop = false;
+
+UiRenderGameplayLoopScope::UiRenderGameplayLoopScope()
+    : m_active(true)
+{
+    s_in_gameplay_loop = true;
+}
+
+UiRenderGameplayLoopScope::~UiRenderGameplayLoopScope()
+{
+    leave();
+}
+
+void UiRenderGameplayLoopScope::leave()
+{
+    if (m_active) {
+        s_in_gameplay_loop = false;
+        m_active = false;
+    }
+}
+
 void ui_render_post_composition(void)
 {
     // Snapshot GL state we touch so the next frame's scene rendering finds
@@ -125,30 +147,28 @@ void ui_render_post_composition(void)
     Thing* darci = NET_PERSON(0);
     Thing* player = NET_PLAYER(0);
 
-    // The in-world HUD must only draw during active gameplay. This callback
-    // runs on every flip (menus, video, loading screens, end-of-mission
-    // transitions), and during those the player Thing is often still alive —
-    // so a bare (darci && player) check let the whole HUD block leak on top of
-    // loading / mission-end / outro / notation screens. GS_PLAY_GAME is cleared
-    // the moment the mission ends (GAME_STATE is reassigned to GS_LEVEL_WON /
-    // GS_LEVEL_LOST), so gating the block on it suppresses every such leak
-    // while leaving normal gameplay (incl. pause, where GS_PLAY_GAME stays set)
-    // untouched. In the original this code lived inside the gameplay loop and
-    // never ran on these screens.
-    if (darci && player && (GAME_STATE & GS_PLAY_GAME)) {
+    // The in-world HUD must only draw while inside game_loop()'s gameplay
+    // while-loop (GS_PLAY_GAME | GS_LEVEL_LOST | GS_LEVEL_WON). This callback
+    // runs on every flip (menus, video, loading screens, deadcivs.tga, outro),
+    // where NET_PERSON(0) is still non-null until game_loop() finishes.
+    // Gating on s_in_gameplay_loop prevents all post-loop leaks while keeping
+    // PANEL_last() (and thus dialogue subtitles) rendering during GS_LEVEL_LOST
+    // and during GS_LEVEL_WON until the score overlay (GAMEMENU_MENU_TYPE_WON)
+    // opens.
+    if (darci && player && s_in_gameplay_loop) {
 
         PANEL_start();
 
-        if (!EWAY_stop_player_moving()) {
-            EWAY_draw_hud_timers();
-            PANEL_draw_buffered();
-        }
+        if (!GAMEMENU_is_won_screen()) {
+            if (!EWAY_stop_player_moving()) {
+                EWAY_draw_hud_timers();
+                PANEL_draw_buffered();
+            }
 
-        if (!(GAME_STATE & GS_LEVEL_WON)) {
             PANEL_last();
-        }
 
-        PANEL_inventory(darci, player);
+            PANEL_inventory(darci, player);
+        }
 
         if (cheat == 2) {
             // Measure real render-frame interval via a sliding wall-clock

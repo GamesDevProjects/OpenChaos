@@ -948,6 +948,8 @@ round_again:;
         // so the first capture re-seeds prev = curr (no startup judder).
         render_interp_reset();
 
+        UiRenderGameplayLoopScope gameplay_ui_scope;
+
         while (SHELL_ACTIVE && (GAME_STATE & (GS_PLAY_GAME | GS_LEVEL_LOST | GS_LEVEL_WON))) {
 
             PERF_FRAME_BEGIN();
@@ -1632,6 +1634,7 @@ round_again:;
                 break;
             }
         }
+        gameplay_ui_scope.leave();
 
         // Clear any cutscene letterbox left in the POLY vertical clip. If a
         // mission ends while its letterbox is active (e.g. Day of Reckoning's

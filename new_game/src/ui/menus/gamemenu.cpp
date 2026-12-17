@@ -661,6 +661,11 @@ SLONG GAMEMENU_is_paused()
     return GAMEMENU_slowdown == 0;
 }
 
+bool GAMEMENU_is_won_screen()
+{
+    return GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_WON;
+}
+
 // uc_orig: GAMEMENU_slowdown_mul (fallen/Source/gamemenu.cpp)
 SLONG GAMEMENU_slowdown_mul()
 {

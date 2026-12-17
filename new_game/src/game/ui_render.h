@@ -15,4 +15,17 @@
 // full window. Must save / restore any GL state it touches.
 void ui_render_post_composition(void);
 
+// RAII guard marking that execution is inside game_loop()'s active gameplay
+// loop (GS_PLAY_GAME | GS_LEVEL_LOST | GS_LEVEL_WON). Calling leave() right
+// after the loop ends clears the flag before post-loop screens (video, outro,
+// deadcivs.tga); the destructor guarantees cleanup on any early return.
+struct UiRenderGameplayLoopScope {
+    UiRenderGameplayLoopScope();
+    ~UiRenderGameplayLoopScope();
+    void leave();
+
+private:
+    bool m_active;
+};
+
 #endif // GAME_UI_RENDER_H
