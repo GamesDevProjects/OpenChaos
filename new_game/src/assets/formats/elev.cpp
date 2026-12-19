@@ -905,6 +905,16 @@ void ELEV_load_level(CBYTE* fname_level)
 
                         case IT_BARREL:
 
+                            if ((event_point.Flags & WPT_FLAGS_REFERENCED) && event_point.Data[1] == 1) {
+                                // Referenced single barrel: keep an EWAY_DO_CREATE_BARREL waypoint
+                                // so TT_KILLED / kill-waypoint dependencies resolve (matches WPT_CREATE_BARREL).
+                                ed.type = EWAY_DO_CREATE_BARREL;
+                                ed.subtype = BARREL_TYPE_NORMAL;
+                                ed.arg1 = 0;
+                                ed.arg2 = PRIM_OBJ_BARREL;
+                                break;
+                            }
+
                             // Barrels placed unconditionally — skip waypoint creation.
                             for (j = 0; j < event_point.Data[1]; j++) {
 
