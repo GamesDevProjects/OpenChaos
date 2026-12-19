@@ -46,6 +46,9 @@ endif
 	if [ -d "$(RELEASE_DIR)/assets/mission" ]; then \
 	  cp -r "$(RELEASE_DIR)/assets/mission" "$$STAGING/"; \
 	fi; \
+	if [ -d "$(RELEASE_DIR)/assets/localizations" ]; then \
+	  cp -r "$(RELEASE_DIR)/assets/localizations" "$$STAGING/"; \
+	fi; \
 	if [ "$(PLATFORM)" = "windows-x64" ]; then \
 	  powershell -NoProfile -Command "Compress-Archive -Path '$(DIST_DIR)/$$ARCHIVE' -DestinationPath '$(DIST_DIR)/$$ARCHIVE.zip' -Force" && rm -rf "$(DIST_DIR)/$$ARCHIVE"; \
 	else \

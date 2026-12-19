@@ -18,7 +18,7 @@ Prebuilt binaries are provided for **Windows x64**; macOS (Apple Silicon) and Li
 
 1. Get a legal copy of Urban Chaos in any form (Steam, GOG, or a disc / disc image). Game assets are not included; any language version of the game works.
 2. Download the latest `OpenChaos-v<version>-windows-x64.zip` from [Releases](https://github.com/GamesDevProjects/OpenChaos/releases/latest).
-3. Extract **all contents** of the archive (`OpenChaos.exe`, `fallen.exe`, `OpenChaos-readme.txt`, and the `mission/` folder) into your Urban Chaos game folder, replacing the original `fallen.exe` (back it up first if you want to keep the 1999 executable).
+3. Extract **all contents** of the archive (`OpenChaos.exe`, `fallen.exe`, `OpenChaos-readme.txt`, `mission/`, and `localizations/`) into your Urban Chaos game folder, replacing the original `fallen.exe` (back it up first if you want to keep the 1999 executable).
 4. Launch the game via Steam, GOG, your existing shortcut (`fallen.exe`), or `OpenChaos.exe` directly.
 
 Useful command-line flags:

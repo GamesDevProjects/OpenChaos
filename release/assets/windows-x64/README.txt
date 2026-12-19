@@ -19,7 +19,8 @@ Key features:
   all 63 hidden/cut retail levels (hidden_missions), with isolated saves and
   quicksaves
 - In-mission quick save and load (pause menu, separate slots per level/pack)
-- Localization mod support (Options > Language; no translation is included)
+- Localization mod support (unpack mods into localizations/, select under
+  Options > Options > Language; no translation is included)
 - Restored broken/cut-off campaign cutscenes and dialogue chains (police1
   witness argument and Deeks opener, police2 rooftop ending and park lines,
   police4 basketball argument and fight, factory1 intro and fleeing cop,
