@@ -11,6 +11,7 @@
 // crash. (Use a "Global\\" prefix instead to block across user sessions / fast-
 // user-switching — not done here; per-session is the usual game behaviour.)
 static const char* const SINGLE_INSTANCE_MUTEX_NAME = "OpenChaos-SingleInstance";
+static HANDLE s_single_instance_mutex = NULL;
 
 bool single_instance_acquire(void)
 {
@@ -23,8 +24,16 @@ bool single_instance_acquire(void)
         return false; // another instance already owns the mutex
     }
 
-    // Intentionally leak `mutex`: hold it for the whole process lifetime.
+    s_single_instance_mutex = mutex;
     return true;
+}
+
+void single_instance_release(void)
+{
+    if (s_single_instance_mutex != NULL) {
+        CloseHandle(s_single_instance_mutex);
+        s_single_instance_mutex = NULL;
+    }
 }
 
 #else // POSIX (macOS / Linux)
@@ -43,6 +52,7 @@ bool single_instance_acquire(void)
 static const char* const SINGLE_INSTANCE_LOCK_NAME = "OpenChaos.lock";
 // Buffer for "<tmpdir>/OpenChaos.lock" — temp paths are well under this.
 static const int SINGLE_INSTANCE_PATH_MAX = 1024;
+static int s_single_instance_fd = -1;
 
 bool single_instance_acquire(void)
 {
@@ -62,8 +72,16 @@ bool single_instance_acquire(void)
         return false; // another instance holds the lock
     }
 
-    // Intentionally leak `fd`: hold the lock for the whole process lifetime.
+    s_single_instance_fd = fd;
     return true;
+}
+
+void single_instance_release(void)
+{
+    if (s_single_instance_fd >= 0) {
+        close(s_single_instance_fd);
+        s_single_instance_fd = -1;
+    }
 }
 
 #endif

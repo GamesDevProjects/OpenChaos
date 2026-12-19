@@ -12,4 +12,9 @@
 // (allow the launch) rather than blocking the game on a guard malfunction.
 bool single_instance_acquire(void);
 
+// Releases the single-instance lock early. Call only right before spawning a
+// replacement instance during an in-app restart so the new process can acquire
+// the lock immediately.
+void single_instance_release(void);
+
 #endif // ENGINE_PLATFORM_SINGLE_INSTANCE_H

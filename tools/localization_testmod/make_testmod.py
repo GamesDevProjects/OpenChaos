@@ -129,7 +129,8 @@ DEFAULT_LEVELS = "Assault1.ucm,FTutor1.ucm,police1.ucm"
 # out here. The help line has a {glyph} token, which its value has to keep.
 OWN_STRINGS = [
     "Help", "CONTROLS", "MOVEMENT", "COMBAT", "WEAPONS", "DRIVING", "OTHER",
-    "{kb_space} - Jump.", "Language", "Restart to apply", "Bonus mission unlocked!",
+    "{kb_space} - Jump.", "Language", "Restart to apply", "Apply and restart",
+    "Page", "Bonus mission unlocked!",
 ]
 
 # The in-mission quick save's messages (new_game/src/missions/quicksave.cpp): the

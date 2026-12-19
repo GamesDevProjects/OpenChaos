@@ -18,6 +18,10 @@
 #include <signal.h>
 #ifndef _WIN32
 #include <execinfo.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 #include "debug_config.h" // OC_ASSERT_FATAL
@@ -37,10 +41,18 @@ void init_best_found(void);
 #ifdef _WIN32
 extern "C" void win_disable_accessibility_shortcuts(void);
 extern "C" void win_restore_accessibility_shortcuts(void);
+extern "C" bool win_relaunch_self(void);
 #else
 static inline void win_disable_accessibility_shortcuts(void) { }
 static inline void win_restore_accessibility_shortcuts(void) { }
 #endif
+
+static bool s_restart_requested = false;
+
+void HOST_request_restart(void)
+{
+    s_restart_requested = true;
+}
 
 // Session-only CLI display overrides (--windowed, --fullscreen, --width, --height).
 static int s_cli_fullscreen_override = -1; // -1=unset, 0=windowed, 1=fullscreen
@@ -687,5 +699,35 @@ int HOST_run(int argc_in, char* argv_in[])
     parse_display_cli(argc_in, argv_in);
     init_best_found();
 
-    return MF_main((UWORD)argc_in, argv_in);
+    const int rc = MF_main((UWORD)argc_in, argv_in);
+
+    if (s_restart_requested) {
+        s_restart_requested = false;
+        win_restore_accessibility_shortcuts();
+        single_instance_release();
+#ifdef _WIN32
+        win_relaunch_self();
+#else
+        char exe_buf[4096];
+        const char* exe_path = (argc_in > 0 && argv_in && argv_in[0]) ? argv_in[0] : nullptr;
+#ifdef __APPLE__
+        uint32_t exe_size = (uint32_t)sizeof(exe_buf);
+        if (_NSGetExecutablePath(exe_buf, &exe_size) == 0)
+            exe_path = exe_buf;
+#else
+        ssize_t n = readlink("/proc/self/exe", exe_buf, sizeof(exe_buf) - 1);
+        if (n > 0) {
+            exe_buf[n] = '\0';
+            exe_path = exe_buf;
+        }
+#endif
+        if (exe_path && argv_in) {
+            execv(exe_path, argv_in);
+            execvp(argv_in[0], argv_in);
+        }
+        fprintf(stderr, "restart: failed to relaunch executable\n");
+#endif
+    }
+
+    return rc;
 }

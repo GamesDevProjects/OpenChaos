@@ -282,6 +282,51 @@ extern "C" void win_restore_accessibility_shortcuts(void)
     SystemParametersInfo(SPI_SETFILTERKEYS, sizeof(FILTERKEYS), &s_startup_filter, 0);
 }
 
+extern "C" bool win_relaunch_self(void)
+{
+    wchar_t exe_path[4096];
+    DWORD exe_len = GetModuleFileNameW(NULL, exe_path, (DWORD)(sizeof(exe_path) / sizeof(exe_path[0])));
+    if (exe_len == 0 || exe_len >= (DWORD)(sizeof(exe_path) / sizeof(exe_path[0]))) {
+        fprintf(stderr, "restart: GetModuleFileNameW failed (err=%lu)\n", (unsigned long)GetLastError());
+        return false;
+    }
+
+    const wchar_t* raw_cmd = GetCommandLineW();
+    size_t cmd_len = raw_cmd ? wcslen(raw_cmd) : 0;
+    wchar_t* cmd_copy = (wchar_t*)malloc((cmd_len + 1) * sizeof(wchar_t));
+    if (!cmd_copy)
+        return false;
+    if (cmd_len > 0)
+        memcpy(cmd_copy, raw_cmd, cmd_len * sizeof(wchar_t));
+    cmd_copy[cmd_len] = L'\0';
+
+    STARTUPINFOW si = {};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi = {};
+    BOOL ok = CreateProcessW(
+        exe_path,
+        cmd_copy,
+        NULL,
+        NULL,
+        FALSE,
+        0,
+        NULL,
+        NULL,
+        &si,
+        &pi);
+    DWORD err = ok ? 0 : GetLastError();
+    free(cmd_copy);
+
+    if (!ok) {
+        fprintf(stderr, "restart: CreateProcessW failed (err=%lu)\n", (unsigned long)err);
+        return false;
+    }
+
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
 extern "C" void install_crash_handler(void)
 {
     SetUnhandledExceptionFilter(crash_exception_handler);

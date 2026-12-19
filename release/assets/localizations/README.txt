@@ -10,8 +10,8 @@ Example (Russian localization):
     localizations/russian/mod.json
 
 Then launch the game, go to:
-    Options -> Options -> Language
-select the localization, click Okay, and restart the game.
+    Options -> Language
+select the localization, and choose "Apply and restart".
 
 Russian localization mod:
     https://github.com/GamesDevProjects/UrbanChaos-Russian
@@ -34,8 +34,8 @@ How to create a localization mod:
     localizations\russian\mod.json
 
 После этого запустите игру, перейдите в:
-    Options -> Options -> Language
-выберите нужный язык, нажмите Okay и перезапустите игру.
+    Options -> Language
+выберите нужный язык и нажмите "Apply and restart".
 
 Русская локализация:
     https://github.com/GamesDevProjects/UrbanChaos-Russian

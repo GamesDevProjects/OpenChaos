@@ -20,7 +20,7 @@ Key features:
   quicksaves
 - In-mission quick save and load (pause menu, separate slots per level/pack)
 - Localization mod support (unpack mods into localizations/, select under
-  Options > Options > Language; no translation is included)
+  Options > Language and confirm Apply and restart; no translation is included)
 - Restored broken/cut-off campaign cutscenes and dialogue chains (police1
   witness argument and Deeks opener, police2 rooftop ending and park lines,
   police4 basketball argument and fight, factory1 intro and fleeing cop,

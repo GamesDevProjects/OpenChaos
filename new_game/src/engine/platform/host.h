@@ -6,6 +6,11 @@
 // Application entry point — called from src/main.cpp.
 int HOST_run(int argc, char* argv[]);
 
+// Request that HOST_run() relaunch the current executable with the same
+// command line and working directory after MF_main() finishes shutting down
+// cleanly. Used by the Language menu's "Apply and restart" action.
+void HOST_request_restart(void);
+
 // Log a fatal initialization failure (the real reason) to the crash log and
 // stderr, then return — the caller exits afterwards. Use for controlled exits
 // where the game can't continue (e.g. the display/GL context could not be

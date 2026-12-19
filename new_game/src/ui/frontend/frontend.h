@@ -105,6 +105,9 @@ struct MissionCache {
 #define FE_EXTRA_PACKS (15)
 #define FE_EXTRA_MISSIONS (16)
 #define FE_EXTRA_BRIEF (17)
+// OpenChaos: Localization mod selector screens (feature flag ext_localization_mods).
+#define FE_CONFIG_LANGUAGE (18)
+#define FE_CONFIG_LANGUAGE_CONFIRM (19)
 
 // uc_orig: FE_NO_REALLY_QUIT (fallen/Source/frontend.cpp)
 #define FE_NO_REALLY_QUIT (-1)

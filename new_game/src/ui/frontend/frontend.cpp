@@ -1806,6 +1806,8 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
     case FE_EXTRA_PACKS:
     case FE_EXTRA_MISSIONS:
     case FE_EXTRA_BRIEF:
+    case FE_CONFIG_LANGUAGE:
+    case FE_CONFIG_LANGUAGE_CONFIRM:
         menu_state.title = NULL;
         break;
     default:
@@ -1860,6 +1862,7 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
     case FE_CONFIG:
         FRONTEND_init_xition();
         FRONTEND_easy(mode);
+        LOC_language_menu_add(); // localization mods
         break;
     case FE_QUIT:
         FRONTEND_easy(mode);
@@ -1889,7 +1892,10 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
         }
         FRONTEND_easy(mode);
         menu_data[1].Data |= ENV_get_value_number("scanner_follows", 0, "Game");
-        LOC_language_menu_add(); // localization mods
+        break;
+    case FE_CONFIG_LANGUAGE:
+    case FE_CONFIG_LANGUAGE_CONFIRM:
+        LOC_language_menu_on_mode(mode, bDoTransition);
         break;
     case FE_SAVE_CONFIRM:
         if (bDoTransition) {
@@ -2235,7 +2241,6 @@ static void FRONTEND_storedata(void)
 
     case FE_CONFIG_OPTIONS:
         ENV_set_value_number("scanner_follows", menu_data[1].Data & 1, "Game");
-        LOC_language_menu_store(); // localization mods
         break;
     }
 }
@@ -2429,6 +2434,10 @@ static UBYTE FRONTEND_input(void)
     UBYTE extra_res = 0;
     if (EXTRA_MISSIONS_handle_input(input, any_button, &extra_res))
         return extra_res;
+
+    UBYTE loc_res = 0;
+    if (LOC_language_menu_handle_input(input, any_button, &loc_res))
+        return loc_res;
 
     if (input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY)) {
         MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);

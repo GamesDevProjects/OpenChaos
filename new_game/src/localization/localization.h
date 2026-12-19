@@ -140,13 +140,17 @@ const char* LOC_mod_display_name(int index);
 // Folder name of the mod loaded at startup, or "" when the game runs in English.
 const char* LOC_active_mod(void);
 
-// --- Language item of the Options menu (loc_menu.cpp) ---
+// --- Language submenu of the Options menu (loc_menu.cpp) ---
 
-// Adds the Language item and its restart note to the screen FRONTEND_easy just
+// Adds the Language button to the Options screen (FE_CONFIG) FRONTEND_easy just
 // built, before its last row. Without the feature flag it does nothing.
 void LOC_language_menu_add(void);
-// Saves the choice to the config if the player changed it. Call when the screen
-// is left.
-void LOC_language_menu_store(void);
+// Populates the Language list (FE_CONFIG_LANGUAGE) or its restart confirmation
+// screen (FE_CONFIG_LANGUAGE_CONFIRM) when FRONTEND_mode enters it.
+void LOC_language_menu_on_mode(SBYTE mode, bool bDoTransition);
+// Handles input on FE_CONFIG_LANGUAGE and FE_CONFIG_LANGUAGE_CONFIRM. Returns
+// true when the input was consumed (with the optional FRONTEND_input return
+// value in *out_res); false lets FRONTEND_input handle navigation/cancel.
+bool LOC_language_menu_handle_input(SLONG input, UBYTE any_button, UBYTE* out_res);
 
 #endif // LOCALIZATION_LOCALIZATION_H

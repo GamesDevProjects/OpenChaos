@@ -37,9 +37,9 @@ ASCII.
    Help	Bantuan
    ```
 
-5. **Start the game.** Go to the main menu, then Options, then Options again. `Language` lists `English` and `Indonesia`.
-   Pick `Indonesia` and leave the screen with Okay.
-6. **Restart the game.** The menu now says `PILIHAN` and `SUARA`, and the pause menu says `BANTUAN`.
+5. **Start the game.** Go to the main menu, then Options, then Language. `Language` lists `English` and `Indonesia`.
+   Pick `Indonesia` and confirm `Apply and restart` (the game saves the choice and restarts automatically).
+6. **After the restart.** The menu now says `PILIHAN` and `SUARA`, and the pause menu says `BANTUAN`.
 
 If nothing changes, read the game's `stderr`: `make r` writes it to `stderr.log` next to the exe, and from a terminal
 `OpenChaos.exe 2> stderr.log` does the same. A loaded mod prints `localization: mymod loaded (3 rows, user folder)`.
@@ -75,17 +75,19 @@ Other keys are ignored. File names are single path components, relative to the m
 
 ## The Language menu
 
-Main menu, Options, Options: the screen with the scanner setting also has a `Language` row. Left and right, or confirm,
-step through `English` (always first) and every discovered mod, sorted by folder name. Leaving the screen stores the
-choice in `OpenChaos.config.json`:
+Main menu, Options, Language: a dedicated screen listing `English` (always first) and every discovered mod, sorted by
+folder name, with the currently running language marked in brackets (e.g. `[English]`). When more than 6 languages are
+available the list splits into pages of 5 entries, navigable with Left/Right or the `Page X / Y` button.
+
+Selecting a language different from the active one opens a confirmation screen (`Restart to apply`) with **Apply and
+restart** and **Cancel**. Confirming writes the choice to `OpenChaos.config.json` and restarts the game cleanly:
 
 ```json
 "localization": { "mod": "mymod" }
 ```
 
-**The choice applies after a restart**, which the note under the row says. Nothing switches live. English stores an
-empty string. Editing the file by hand works too, while the game is closed. A stored mod that no longer exists means
-English, with one line in `stderr` and no dialog.
+Nothing switches live; English stores an empty string. Editing the file by hand works too, while the game is closed. A
+stored mod that no longer exists means English, with one line in `stderr` and no dialog.
 
 A `display_name` is drawn with the running mod's menu font, the only one loaded. If that font cannot draw it (always the
 case for a Cyrillic name while the game runs in English), the row shows the folder name instead, so **give the folder a
@@ -161,7 +163,7 @@ Text OpenChaos added to the game goes through the same table, in context `own` o
 | `Help` | pause menu item and help list heading | menu font |
 | `CONTROLS`, `MOVEMENT`, `COMBAT`, `WEAPONS`, `DRIVING`, `OTHER` | help topic titles | menu font |
 | every line of the help bodies | help screens, in `new_game/src/ui/menus/help_content_kbm.cpp`, `_xbox.cpp` and `_ps.cpp` | FONT2D font |
-| `Language`, `Restart to apply` | Options menu | menu font |
+| `Language`, `Restart to apply`, `Apply and restart`, `Page` | Options / Language submenu | menu font |
 | `Bonus mission unlocked!` | mission map (a hardcoded line of the original game, not in its data files) | FONT2D font |
 | `GAME SAVED`, `GAME LOADED`, `QUICK SAVE CANNOT BE LOADED` | in-mission quick save: panel message after a save or a load | FONT2D font |
 | `QUICK SAVE CANNOT BE LOADED`, `CANNOT SAVE WHILE IN A VEHICLE`, `CANNOT SAVE DURING A FIGHT`, `CANNOT SAVE WHILE AN ENEMY IS ENGAGED`, `CANNOT SAVE DURING A CUTSCENE`, `CANNOT SAVE RIGHT NOW` | in-mission quick save: the line under the pause or mission-failed menu | menu font |
