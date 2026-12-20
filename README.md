@@ -32,6 +32,12 @@ OpenChaos.exe --extra-mission hidden_missions:jung3
 
 Everything from upstream OpenChaos 1.0.2 is included (64-bit OpenGL renderer, unlocked framerate, any resolution, modern controls, Xbox and DualSense support, audio/video modernization), plus our additions and fixes on branch `gamesdev/build`:
 
+- **In-Game Achievements System:** 39 curated, non-filler achievements highlighting non-obvious gameplay mechanics (**General**) and genuine campaign secrets, Easter eggs, and alternate branches (**Missions**), designed as a hint-driven exploration guide rather than a checklist. Accessible from both the **Main Menu** and the **Pause Menu** (which opens on **Current Mission** by default), featuring custom UCPD Field Manual / PS Magazine icons, bottom-right unlock toasts with a custom chime, quicksave support, cheat protection, full localization mod support, and a Steamworks-ready backend abstraction.
+
+  <div align="center">
+    <img src="./docs/screenshots/achievements_menu.jpg" alt="OpenChaos In-Game Achievements Menu" width="680">
+  </div>
+
 - **Extra Missions and Custom Campaign Packs:** a new **Extra Mission** selector in the main menu, bundled with all 63 cut, demo, and prototype `.ucm` levels from the retail game data (`mission/hidden_missions/pack.json`) plus the custom **Counter-Strike** campaign pack (`mission/counter_strike/`, featuring `CS Assault (CT)` with 5 weapon tiers and hostage rescue). Custom campaigns can be created in **two ways** without touching any vanilla files:
   1. **`pack.json` manifest** (`mission/<pack_id>/pack.json`): a simple JSON list of missions with `parent`-based progression, isolated saves and quick saves, automatic texture clump fallback, and an optional `"show_metadata": true` flag when live `.ucm` inspection is useful (used by `hidden_missions`; off by default so story campaigns show clean briefings).
   2. **Native `.sty` storyboard campaigns (Urban Chaos / Darcis Shield format):** drop a standard mod tree (`data/urban.sty` or any `*.sty`, `levels/*.ucm`, `data/*.iam` + `.map`, `data/Lighting/*.lgt`, custom texture worlds `server/textures/world22..255/` with `sky.tga` and `soundfx.ini`, `server/prims/`, `talk2/*.wav`) straight into `mission/<pack_id>/` — no `pack.json` required (or pair with `pack.json` via `"storyboard": "data/urban.sty"` for custom title/description/overrides). Storyboard campaigns automatically play on the native Union City overworld district map with clean briefings and isolated per-pack saves.
