@@ -113,6 +113,9 @@ FONT8X8_SOURCE = REPO / "new_game" / "src" / "game" / "missing_resources.cpp"
 HELP_DIR = REPO / "new_game" / "src" / "ui" / "menus"
 HELP_TOPICS_SOURCE = HELP_DIR / "help_content.cpp"
 HELP_BODY_SOURCES = ["help_content_common.h", "help_content_kbm.cpp", "help_content_xbox.cpp", "help_content_ps.cpp"]
+ACHIEVEMENTS_DIR = REPO / "new_game" / "src" / "achievements"
+ACHIEVEMENTS_CATALOG_SOURCE = ACHIEVEMENTS_DIR / "achievements_catalog.cpp"
+ACHIEVEMENTS_UI_SOURCE = ACHIEVEMENTS_DIR / "achievements_ui.cpp"
 
 # Lang ids translated by the test mod (main menu, options, |N prompts, and the
 # pause menu's quick save items with their confirm dialog).
@@ -685,6 +688,34 @@ def read_help_strings():
     return [c_unescape(t) for t in titles] + lines
 
 
+def read_achievement_strings():
+    """Achievement UI labels plus every title and hint from achievements_catalog.cpp."""
+    out = []
+    seen = set()
+
+    def push(s):
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
+
+    if ACHIEVEMENTS_UI_SOURCE.is_file():
+        ui_text = ACHIEVEMENTS_UI_SOURCE.read_text(encoding="utf-8")
+        for m in re.finditer(r'LOC_own(?:_menu|_message)?\(\s*"((?:[^"\\]|\\.)*)"\s*\)', ui_text):
+            push(c_unescape(m.group(1)))
+
+    if ACHIEVEMENTS_CATALOG_SOURCE.is_file():
+        cat_text = ACHIEVEMENTS_CATALOG_SOURCE.read_text(encoding="utf-8")
+        # Each AchievementDef entry has 6 string/nullptr fields before progress_max;
+        # title_en and hint_en are the last two quoted literals in each struct literal.
+        for block in re.finditer(r'\{\s*"(?:mech|miss|joke)[^}]+\}', cat_text, re.DOTALL):
+            lits = [c_unescape(x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', block.group(0))]
+            if len(lits) >= 3:
+                push(lits[-2])
+                push(lits[-1])
+
+    return out
+
+
 def index_prefix(n):
     return bytes([INDEX_OPEN_BYTE]) + str(n).encode("ascii") + bytes([INDEX_CLOSE_BYTE])
 
@@ -814,7 +845,7 @@ def build_index_rows(game):
         named = message_files.get(citsez.rpartition("/")[2].lower(), [])
         level_messages.append((own, own + named + shared))
 
-    for text in OWN_STRINGS + read_help_strings():
+    for text in OWN_STRINGS + read_help_strings() + read_achievement_strings():
         add(text.encode("utf-8"), "own", "OpenChaos")  # the bytes of the compiled literal
     for text in SAVES_STRINGS:
         add(text.encode("ascii"), "own", "OpenChaos", "saves")
