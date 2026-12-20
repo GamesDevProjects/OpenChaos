@@ -11,6 +11,10 @@ GamesDevProjects fork & community:
 - Boosty:  https://boosty.to/gamesdev
 
 Key features:
+- Native in-game Achievements system (39 curated gameplay and campaign secret
+  achievements with custom Field Manual / PS Magazine icons, unlock chime,
+  bottom-right unlock toast, Main Menu and Pause Menu browser with Current
+  Mission filter, quicksave support, and cheat protection)
 - Extra Mission & custom campaign pack selector (main menu), supporting both
   pack.json manifests and drop-in native .sty storyboard campaigns (Darcis
   Shield format, played on the Union City district map with clean briefings,
