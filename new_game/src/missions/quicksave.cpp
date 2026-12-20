@@ -18,6 +18,7 @@
 #include "missions/quicksave.h"
 #include "missions/quicksave_format.h"
 #include "missions/extra_missions.h"
+#include "achievements/achievements.h"
 
 #include <cstdio>
 #include <cstring>
@@ -1836,6 +1837,7 @@ bool qs_write()
         FileDelete(fn);
         return false;
     }
+    ACHIEVEMENTS_on_quicksave_save(fn);
     return true;
 }
 
@@ -3158,6 +3160,12 @@ void QUICKSAVE_apply_pending(void)
         // mission simply continues from its start.
         CONSOLE_text_en(LOC_own_message(QS_MSG_LOAD_FAILED), QS_MESSAGE_MS);
         return;
+    }
+    {
+        char fn[QS_FILE_NAME_BYTES];
+        if (qs_file_name(fn)) {
+            ACHIEVEMENTS_on_quicksave_load(fn);
+        }
     }
     CONSOLE_text_en(LOC_own_message(QS_MSG_LOADED), QS_MESSAGE_MS);
 }

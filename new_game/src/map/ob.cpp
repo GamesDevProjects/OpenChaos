@@ -26,6 +26,7 @@
 #include "engine/physics/collide.h"
 #include "ai/mav.h"
 #include "effects/combat/pyro.h"
+#include "achievements/achievements.h"
 
 // Chopper prims not defined in prim.h but used in load_general_prims.
 // Both values are also defined locally in supermap.cpp.
@@ -835,7 +836,14 @@ void OB_damage(
             MFX_play_xyz(0, SOUND_Range(S_EXPLODE_MEDIUM, S_EXPLODE_BIG), 0, pos.X, pos.Y, pos.Z);
 
             oo->flags |= OB_FLAG_DAMAGED;
+            const bool is_lamp = (po->flag & PRIM_FLAG_LAMPOST) != 0;
+            if (is_lamp) {
+                ACHIEVEMENTS_set_lamppost_context(true, p_aggressor);
+            }
             create_shockwave(x, oo->y, z, 0x300, 150, p_aggressor);
+            if (is_lamp) {
+                ACHIEVEMENTS_set_lamppost_context(false, nullptr);
+            }
         }
 
         oo->flags |= OB_FLAG_DAMAGED;

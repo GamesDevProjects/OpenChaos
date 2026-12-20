@@ -202,6 +202,7 @@ SLONG TEXTURE_page_glyph_kbm = 0;
 SLONG TEXTURE_page_glyph_generic = 0;
 SLONG TEXTURE_page_glyph_ps = 0;
 SLONG TEXTURE_page_glyph_deck = 0;
+SLONG TEXTURE_page_achievements = 0;
 
 // uc_orig: TEXTURE_create_clump (fallen/DDEngine/Source/texture.cpp)
 int TEXTURE_create_clump = 0;

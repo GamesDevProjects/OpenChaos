@@ -2,6 +2,7 @@
 #include "feature_flags.h"
 #include "missions/eway.h"
 #include "missions/dialogue_fixes.h"
+#include "achievements/achievements.h"
 #include "engine/input/input_frame.h"
 
 #include "things/characters/person.h" // can_a_see_b, set_person_idle and other person functions used in this file
@@ -3228,6 +3229,7 @@ void EWAY_set_active(EWAY_Way* ew)
     SLONG has;
 
     ew->flag |= EWAY_FLAG_ACTIVE;
+    ACHIEVEMENTS_on_waypoint_active(ew->id);
 
     switch (ew->ed.type) {
     case EWAY_DO_NOTHING:
@@ -4136,6 +4138,7 @@ void EWAY_set_active(EWAY_Way* ew)
             ASSERT(p_person->Class == CLASS_PERSON);
 
             p_person->Genus.Person->Flags |= FLAG_PERSON_PEEING;
+            ACHIEVEMENTS_on_person_peed(p_person);
         }
     }
 

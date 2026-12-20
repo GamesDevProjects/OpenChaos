@@ -28,6 +28,7 @@
 #include "effects/environment/tracks.h"
 #include "engine/core/matrix.h"
 #include "map/ob.h"
+#include "achievements/achievements.h"
 #include "map/ob_globals.h"
 #include "navigation/wmove.h"
 #include "navigation/wmove_globals.h"
@@ -1374,6 +1375,7 @@ void set_person_dead(
     }
 
     if (p_aggressor && p_aggressor->Genus.Person->PlayerID) {
+        ACHIEVEMENTS_on_person_neutralized(p_aggressor, p_thing, true, false);
         if (death_type != PERSON_DEATH_TYPE_LEG_SWEEP && death_type != PERSON_DEATH_TYPE_STAY_ALIVE && death_type != PERSON_DEATH_TYPE_GET_DOWN && death_type != PERSON_DEATH_TYPE_STAY_ALIVE_PRONE) {
             // Player caused the death — update kill stats.
             switch (p_thing->Genus.Person->PersonType) {
@@ -5748,6 +5750,7 @@ void set_person_arrest(Thing* p_person, SLONG s_index)
 
         p_target = TO_THING(s_index);
         p_target->Genus.Person->Flags |= FLAG_PERSON_ARRESTED;
+        ACHIEVEMENTS_on_person_arrested(p_person, p_target);
 
         switch (p_target->Genus.Person->PersonType) {
         case PERSON_THUG_RASTA:

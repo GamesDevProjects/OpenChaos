@@ -10,4 +10,5 @@ FeatureFlags g_feature_flags = {
     .ext_localization_mods = true,
     .ext_extra_missions = true,
     .ext_dialogue_fixes = true,
+    .ext_achievements = true,
 };

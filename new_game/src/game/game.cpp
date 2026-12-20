@@ -33,6 +33,7 @@
 #include "missions/memory.h" // MEMORY_quick_init, init_memory
 #include "missions/quicksave.h" // QUICKSAVE_apply_pending, QUICKSAVE_clear_pending
 #include "missions/extra_missions.h" // EXTRA_MISSIONS_is_active, EXTRA_MISSIONS_on_level_lost
+#include "achievements/achievements.h"
 #include "camera/fc.h"
 #include "camera/fc_globals.h"
 #include "engine/core/math.h" // SIN/COS for the DIRT virtual-focus point
@@ -262,6 +263,7 @@ void game_startup(void)
     if (!XLAT_resolve_language_file())
         MISSING_LANGUAGE_show_and_exit();
     LOC_startup(); // localization mod (feature flag ext_localization_mods)
+    ACHIEVEMENTS_init(); // in-game achievements (feature flag ext_achievements)
 
     AENG_init();
 
@@ -295,6 +297,7 @@ void game_startup(void)
 // uc_orig: game_shutdown (fallen/Source/Game.cpp)
 void game_shutdown(void)
 {
+    ACHIEVEMENTS_shutdown();
     gamepad_shutdown();
 
     CloseDisplay();
@@ -882,6 +885,7 @@ round_again:;
         _level_init_ok = game_init();
     }
     if (_level_init_ok) {
+        ACHIEVEMENTS_on_mission_start(ELEV_fname_level);
         QUICKSAVE_apply_pending();
 
         already_warned_about_leaving_map = sdl3_get_ticks();
@@ -1166,6 +1170,7 @@ round_again:;
                     DOOR_process();
 
                     EWAY_process();
+                    ACHIEVEMENTS_tick();
 
                     // SPARK_show_electric_fences and RIBBON_process are
                     // called once per render frame (below, after the
@@ -1634,6 +1639,7 @@ round_again:;
                 break;
             }
         }
+        ACHIEVEMENTS_on_mission_end(GAME_STATE == GS_LEVEL_WON);
         gameplay_ui_scope.leave();
 
         // Clear any cutscene letterbox left in the POLY vertical clip. If a

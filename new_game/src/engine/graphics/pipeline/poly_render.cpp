@@ -212,6 +212,16 @@ void POLY_init_render_states()
                 pa->RS.SetAlphaBlendEnabled(true);
                 break;
 
+            case POLY_PAGE_ACHIEVEMENTS:
+                SET_TEXTURE((TEXTURE_page_achievements));
+                pa->RS.SetTextureBlend(GETextureBlend::ModulateAlpha);
+                pa->RS.SetFogEnabled(false);
+                pa->RS.SetDepthEnabled(false);
+                pa->RS.SetSrcBlend(GEBlendFactor::SrcAlpha);
+                pa->RS.SetDstBlend(GEBlendFactor::InvSrcAlpha);
+                pa->RS.SetAlphaBlendEnabled(true);
+                break;
+
             case POLY_PAGE_LASTPANEL_ALPHA:
                 SET_TEXTURE((TEXTURE_page_lastpanel));
                 pa->RS.SetTextureBlend(GETextureBlend::ModulateAlpha);

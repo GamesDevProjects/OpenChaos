@@ -211,6 +211,7 @@ extern SLONG TEXTURE_page_glyph_kbm;
 extern SLONG TEXTURE_page_glyph_generic;
 extern SLONG TEXTURE_page_glyph_ps;
 extern SLONG TEXTURE_page_glyph_deck;
+extern SLONG TEXTURE_page_achievements;
 
 // uc_orig: TEXTURE_num_textures (fallen/DDEngine/Headers/texture.h)
 // Total number of texture pages loaded.

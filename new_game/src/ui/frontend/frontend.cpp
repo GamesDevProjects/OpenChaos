@@ -18,6 +18,7 @@ extern SLONG ScreenHeight;
 #include "assets/xlat_str.h"
 #include "localization/localization.h"
 #include "missions/extra_missions.h"
+#include "achievements/achievements.h"
 #include "engine/graphics/text/menufont.h"
 #include "engine/graphics/text/font2d.h"
 #include "engine/graphics/pipeline/polypage.h" // PolyPage::UIModeScope
@@ -1808,6 +1809,7 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
     case FE_EXTRA_BRIEF:
     case FE_CONFIG_LANGUAGE:
     case FE_CONFIG_LANGUAGE_CONFIRM:
+    case FE_ACHIEVEMENTS:
         menu_state.title = NULL;
         break;
     default:
@@ -1839,6 +1841,7 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
         if (AllowSave)
             menu_data[2].Choices = NULL;
         EXTRA_MISSIONS_main_menu_add();
+        ACHIEVEMENTS_main_menu_add();
         break;
     case FE_SAVESCREEN:
         AllowSave = 1;
@@ -1909,6 +1912,9 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
     case FE_EXTRA_MISSIONS:
     case FE_EXTRA_BRIEF:
         EXTRA_MISSIONS_on_mode(mode, bDoTransition);
+        break;
+    case FE_ACHIEVEMENTS:
+        ACHIEVEMENTS_on_frontend_mode(mode, bDoTransition);
         break;
     }
 
@@ -2218,6 +2224,7 @@ void FRONTEND_display_overlay()
     }
 
     EXTRA_MISSIONS_display_overlay();
+    ACHIEVEMENTS_frontend_display_overlay();
 
     POLY_frame_draw(UC_FALSE, UC_FALSE);
 }
@@ -2438,6 +2445,10 @@ static UBYTE FRONTEND_input(void)
     UBYTE loc_res = 0;
     if (LOC_language_menu_handle_input(input, any_button, &loc_res))
         return loc_res;
+
+    UBYTE ach_res = 0;
+    if (ACHIEVEMENTS_frontend_handle_input(input, any_button, &ach_res))
+        return ach_res;
 
     if (input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY)) {
         MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);

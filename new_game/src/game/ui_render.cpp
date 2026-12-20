@@ -24,6 +24,7 @@
 #include "engine/input/keyboard_globals.h" // ControlFlag
 #include "missions/eway.h" // EWAY_stop_player_moving
 #include "ui/frontend/frontend.h" // FRONTEND_display_overlay
+#include "achievements/achievements.h" // ACHIEVEMENTS_draw_toast
 
 // GAME_FLAGS / GF_PAUSED + GAME_STATE / GS_* + NET_PERSON / NET_PLAYER.
 #include "game/game_types.h"
@@ -328,6 +329,10 @@ void ui_render_post_composition(void)
     if (g_frontend_overlay_pending) {
         FRONTEND_display_overlay();
     }
+
+    // Bottom-right Steam-style achievement unlock toast (drawn above HUD & menus,
+    // right before CRT scanline pass; no-op when queue is empty).
+    ACHIEVEMENTS_draw_toast();
 
     // Debug timing overlay (phys / lock / fps) lives in the engine's
     // diagnostic overlay callback so it also fires from the FMV and outro
