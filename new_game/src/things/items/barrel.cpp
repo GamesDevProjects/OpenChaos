@@ -19,6 +19,7 @@
 #include "effects/combat/pyro.h"
 #include "engine/graphics/pipeline/aeng.h" // AENG_world_line
 #include "engine/physics/collide.h" // create_shockwave
+#include "achievements/achievements.h"
 
 // uc_orig: BARREL_FLAG_STACKED (fallen/Source/barrel.cpp)
 #define BARREL_FLAG_STACKED (1 << 0)
@@ -187,6 +188,7 @@ void BARREL_convert_stationary_to_moving(Thing* p_barrel)
     if (p_barrel->Genus.Barrel->type == BARREL_TYPE_CONE) {
 
         MFX_play_thing(THING_NUMBER(p_barrel), S_TRAFFIC_CONE, 0, p_barrel);
+        ACHIEVEMENTS_on_cone_hit();
     } else
         MFX_play_thing(THING_NUMBER(p_barrel), S_CAR_BUMP, 0, p_barrel);
 

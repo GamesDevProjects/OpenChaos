@@ -108,6 +108,8 @@ struct MissionCache {
 // OpenChaos: Localization mod selector screens (feature flag ext_localization_mods).
 #define FE_CONFIG_LANGUAGE (18)
 #define FE_CONFIG_LANGUAGE_CONFIRM (19)
+// OpenChaos: In-game Achievements browser screen (feature flag ext_achievements).
+#define FE_ACHIEVEMENTS (20)
 
 // uc_orig: FE_NO_REALLY_QUIT (fallen/Source/frontend.cpp)
 #define FE_NO_REALLY_QUIT (-1)

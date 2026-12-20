@@ -18,6 +18,7 @@ struct FeatureFlags {
     bool ext_localization_mods; // Localization mods: translated text from localizations/<mod>/
     bool ext_extra_missions; // Extra Missions & Custom Campaign Packs (mission/<pack_id>/pack.json)
     bool ext_dialogue_fixes; // Cutscene & dialogue fixes (voice holds, deferral, mission graph fixups)
+    bool ext_achievements; // In-game achievements system (Steamworks-ready backend, UI & toast)
 };
 
 extern FeatureFlags g_feature_flags;

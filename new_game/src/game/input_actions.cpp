@@ -47,6 +47,7 @@
 #include "engine/input/input_frame.h"
 #include "engine/input/mouse_capture.h" // mouse_capture_is_active (aim mouse-look)
 #include "game/game_globals.h"
+#include "achievements/achievements.h"
 #include "engine/graphics/pipeline/aeng.h" // MSG_add
 #include "engine/console/console.h" // CONSOLE_text_at
 
@@ -5233,6 +5234,7 @@ SLONG continue_blocking(Thing* p_person)
 
 void cheat_apply_immortal_toggle()
 {
+    ACHIEVEMENTS_mark_cheated();
     Thing* p_darci = NET_PERSON(0);
     if (!p_darci || !p_darci->Genus.Person)
         return;
@@ -5245,6 +5247,7 @@ void cheat_apply_immortal_toggle()
 
 void cheat_apply_full_health()
 {
+    ACHIEVEMENTS_mark_cheated();
     Thing* p_darci = NET_PERSON(0);
     if (!p_darci || !p_darci->Genus.Person)
         return;
@@ -5258,6 +5261,7 @@ void cheat_apply_full_health()
 
 void cheat_apply_spawn_weapons()
 {
+    ACHIEVEMENTS_mark_cheated();
     Thing* p_darci = NET_PERSON(0);
     if (!p_darci)
         return;
@@ -5280,6 +5284,7 @@ void cheat_apply_spawn_weapons()
 
 void cheat_apply_max_ammo()
 {
+    ACHIEVEMENTS_mark_cheated();
     Thing* p_darci = NET_PERSON(0);
     if (!p_darci || !p_darci->Genus.Person)
         return;

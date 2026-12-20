@@ -29,6 +29,7 @@
 #include "missions/dialogue_fixes.h"
 #include "game/action_map/act_menu.h" // ACT_MENU_*
 #include "localization/localization.h"
+#include "achievements/achievements.h"
 
 // Stick navigation thresholds and auto-repeat live in input_frame
 // (s_menu_dir_press_raw / release — from config gamepad.menu_stick_deadzone —
@@ -50,8 +51,10 @@
 #define GAMEMENU_MENU_TYPE_HELP_LIST 5
 // Controls/how-to-play help: full-screen detail text for one topic (OpenChaos addition).
 #define GAMEMENU_MENU_TYPE_HELP_DETAIL 6
+// In-game Achievements browser screen (OpenChaos addition, feature flag ext_achievements).
+#define GAMEMENU_MENU_TYPE_ACHIEVEMENTS 7
 // uc_orig: GAMEMENU_MENU_TYPE_NUMBER (fallen/Source/gamemenu.cpp)
-#define GAMEMENU_MENU_TYPE_NUMBER 7
+#define GAMEMENU_MENU_TYPE_NUMBER 8
 
 // Index (0-based) into HELP_TOPICS of the topic shown on the HELP_DETAIL screen.
 // Set when confirming a topic in HELP_LIST. Persists while the detail screen is up.
@@ -157,9 +160,14 @@ void GAMEMENU_initialise(SLONG menu)
     }
 
     GAMEMENU_menu_type = menu;
-    if (menu == GAMEMENU_MENU_TYPE_PAUSE) QUICKSAVE_menu_hook(GAMEMENU_menu[menu].word, QS_MENU_PAUSE);
-    else if (menu == GAMEMENU_MENU_TYPE_LOST) QUICKSAVE_menu_hook(GAMEMENU_menu[menu].word, QS_MENU_LOST);
-    else QUICKSAVE_menu_hook(NULL, QS_MENU_OTHER);
+    if (menu == GAMEMENU_MENU_TYPE_PAUSE) {
+        QUICKSAVE_menu_hook(GAMEMENU_menu[menu].word, QS_MENU_PAUSE);
+        ACHIEVEMENTS_pause_menu_hook(GAMEMENU_menu[menu].word);
+    } else if (menu == GAMEMENU_MENU_TYPE_LOST) {
+        QUICKSAVE_menu_hook(GAMEMENU_menu[menu].word, QS_MENU_LOST);
+    } else {
+        QUICKSAVE_menu_hook(NULL, QS_MENU_OTHER);
+    }
 }
 
 // uc_orig: GAMEMENU_init (fallen/Source/gamemenu.cpp)
@@ -345,6 +353,12 @@ SLONG GAMEMENU_process()
         case GAMEMENU_MENU_TYPE_HELP_DETAIL:
             // Back from a topic's detail screen to the topic list.
             GAMEMENU_initialise(GAMEMENU_MENU_TYPE_HELP_LIST);
+            break;
+
+        case GAMEMENU_MENU_TYPE_ACHIEVEMENTS:
+            // Back from the achievements browser to the pause menu.
+            GAMEMENU_initialise(GAMEMENU_MENU_TYPE_PAUSE);
+            GAMEMENU_menu_selection = 1;
             break;
 
         default:
@@ -544,6 +558,11 @@ SLONG GAMEMENU_process()
                     MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
                     GAMEMENU_initialise(GAMEMENU_MENU_TYPE_HELP_LIST);
                 }
+            } else if (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_ACHIEVEMENTS) {
+                if (ACHIEVEMENTS_pause_process()) {
+                    GAMEMENU_initialise(GAMEMENU_MENU_TYPE_PAUSE);
+                    GAMEMENU_menu_selection = 1;
+                }
             } else {
 
                 if (nav_up) {
@@ -605,6 +624,11 @@ SLONG GAMEMENU_process()
                         // first topic (menu→menu transitions don't reset state).
                         GAMEMENU_initialise(GAMEMENU_MENU_TYPE_HELP_LIST);
                         s_help_list_selection = 0;
+                        break;
+
+                    case ACHIEVEMENTS_PAUSE_WORD_SENTINEL:
+                        ACHIEVEMENTS_pause_open();
+                        GAMEMENU_initialise(GAMEMENU_MENU_TYPE_ACHIEVEMENTS);
                         break;
 
                     case X_ABANDON_GAME:
@@ -1089,6 +1113,8 @@ void GAMEMENU_draw()
 
     if (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_HELP_LIST) {
         GAMEMENU_draw_help_list();
+    } else if (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_ACHIEVEMENTS) {
+        ACHIEVEMENTS_pause_draw();
     } else {
         MENUFONT_fadein_draw(320, 100, 255, XLAT_str(GAMEMENU_menu[GAMEMENU_menu_type].word[0]));
 
@@ -1105,23 +1131,32 @@ void GAMEMENU_draw()
         }
 
         if (bDrawMainPartOfMenu) {
+            // Tighten Pause row spacing when all 7 slots are occupied (quicksaves + Achievements)
+            // so QUICKSAVE_draw_menu_body() warning/refusal lines below remain unobstructed.
+            const bool compact_pause = (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_PAUSE)
+                && (GAMEMENU_menu[GAMEMENU_menu_type].word[7] != 0);
+            constexpr SLONG PAUSE_COMPACT_BASE_Y = 136;
+            constexpr SLONG PAUSE_COMPACT_PITCH = 34;
+            constexpr SLONG PAUSE_DEFAULT_BASE_Y = 155;
+            constexpr SLONG PAUSE_DEFAULT_PITCH = 40;
+            const SLONG base_y = compact_pause ? PAUSE_COMPACT_BASE_Y : PAUSE_DEFAULT_BASE_Y;
+            const SLONG pitch = compact_pause ? PAUSE_COMPACT_PITCH : PAUSE_DEFAULT_PITCH;
+
             for (i = 1; i < 8; i++) {
                 const SLONG word = GAMEMENU_menu[GAMEMENU_menu_type].word[i];
                 if (word) {
                     const UBYTE alpha = (i == GAMEMENU_menu_selection) ? 255 : 128;
+                    const SLONG row_y = base_y + i * pitch;
                     if (word == X_CONTROLS) {
-                        // The "Help" item reuses X_CONTROLS for its id (nav /
-                        // confirm), but shows a literal always-English label — there
-                        // is no fitting localized string and 1.0 ships English. Draw
-                        // it from the license-clean replacement menu atlas so it
-                        // survives a localisation that overwrites the menu font (the
-                        // OTHER items are localized game strings — XLAT_str — and must
-                        // keep using the game atlas so their translation shows).
                         MENUFONT_AltScope _alt_font;
-                        MENUFONT_fadein_draw(320, 155 + i * 40, alpha,
+                        MENUFONT_fadein_draw(320, row_y, alpha,
                             (CBYTE*)GAMEMENU_HELP_MENU_LABEL);
+                    } else if (word == ACHIEVEMENTS_PAUSE_WORD_SENTINEL) {
+                        MENUFONT_AltScope _alt_font;
+                        MENUFONT_fadein_draw(320, row_y, alpha,
+                            LOC_own_menu("Achievements"));
                     } else {
-                        MENUFONT_fadein_draw(320, 155 + i * 40, alpha, XLAT_str(word));
+                        MENUFONT_fadein_draw(320, row_y, alpha, XLAT_str(word));
                     }
                 }
             }

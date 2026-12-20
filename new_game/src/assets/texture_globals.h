@@ -231,6 +231,7 @@ extern SLONG TEXTURE_page_glyph_kbm;
 extern SLONG TEXTURE_page_glyph_generic;
 extern SLONG TEXTURE_page_glyph_ps;
 extern SLONG TEXTURE_page_glyph_deck;
+extern SLONG TEXTURE_page_achievements;
 
 // Alternative texture mapping table for people3 body-part substitution.
 // Used by figure.cpp for character skinning.

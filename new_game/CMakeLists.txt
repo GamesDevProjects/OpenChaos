@@ -230,6 +230,32 @@ add_custom_command(
     COMMENT "Embedding window icon PNG into window_icon_embedded.h"
 )
 
+# Embed achievements icon atlas (1024x1024 RGBA PNG) and unlock chime WAV as C byte arrays.
+set(ACHIEVEMENTS_RES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/achievements")
+set(ACHIEVEMENTS_ASSETS_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/achievements_assets_embedded.h")
+set(ACHIEVEMENTS_EMBED_SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/embed_achievements_assets.cmake")
+file(WRITE "${ACHIEVEMENTS_EMBED_SCRIPT}" "
+file(WRITE \"\${OUT}\" \"// Auto-generated from resources/achievements/* — do not edit.\\n\")
+file(READ \"\${RES_DIR}/achievements_atlas.png\" ATLAS_HEX HEX)
+string(REGEX REPLACE \"(..)\" \"0x\\\\1,\" ATLAS_BYTES \"\${ATLAS_HEX}\")
+file(APPEND \"\${OUT}\"
+    \"static const unsigned char ACHIEVEMENTS_ATLAS_PNG[] = { \${ATLAS_BYTES} };\\n\"
+    \"static const unsigned int  ACHIEVEMENTS_ATLAS_PNG_LEN = sizeof(ACHIEVEMENTS_ATLAS_PNG);\\n\\n\")
+file(READ \"\${RES_DIR}/unlock.wav\" WAV_HEX HEX)
+string(REGEX REPLACE \"(..)\" \"0x\\\\1,\" WAV_BYTES \"\${WAV_HEX}\")
+file(APPEND \"\${OUT}\"
+    \"static const unsigned char ACHIEVEMENTS_UNLOCK_WAV[] = { \${WAV_BYTES} };\\n\"
+    \"static const unsigned int  ACHIEVEMENTS_UNLOCK_WAV_LEN = sizeof(ACHIEVEMENTS_UNLOCK_WAV);\\n\")
+")
+add_custom_command(
+    OUTPUT "${ACHIEVEMENTS_ASSETS_HEADER}"
+    COMMAND ${CMAKE_COMMAND} -DRES_DIR="${ACHIEVEMENTS_RES_DIR}" -DOUT="${ACHIEVEMENTS_ASSETS_HEADER}" -P "${ACHIEVEMENTS_EMBED_SCRIPT}"
+    DEPENDS
+        "${ACHIEVEMENTS_RES_DIR}/achievements_atlas.png"
+        "${ACHIEVEMENTS_RES_DIR}/unlock.wav"
+    COMMENT "Embedding achievements atlas and unlock chime into achievements_assets_embedded.h"
+)
+
 set(BACKEND_SOURCES
     # --- GLAD loader ---
     src/engine/graphics/graphics_engine/backend_opengl/common/glad/src/gl.c
@@ -584,6 +610,14 @@ set(SOURCES_NEW
     src/missions/extra_missions_ui.cpp
     src/missions/dialogue_fixes.cpp
 
+    # --- In-game Achievements (feature flag ext_achievements) ---
+    src/achievements/achievements_catalog.cpp
+    src/achievements/achievements_local.cpp
+    src/achievements/achievements_steam.cpp
+    src/achievements/achievements_tracker.cpp
+    src/achievements/achievements_assets.cpp
+    src/achievements/achievements_ui.cpp
+
     # === Localization mods ===
     src/localization/localization.cpp
     src/localization/loc_config.cpp
@@ -674,6 +708,8 @@ add_executable(OpenChaos
     ${CMAKE_CURRENT_BINARY_DIR}/generated/input_glyphs_embedded.h
     # Generated window-icon header (triggers rebuild when window_icon.png changes).
     ${WINDOW_ICON_HEADER}
+    # Generated achievements atlas & chime header.
+    ${ACHIEVEMENTS_ASSETS_HEADER}
     # Windows: application icon resource (no-op elsewhere).
     ${WIN_RESOURCES}
 )

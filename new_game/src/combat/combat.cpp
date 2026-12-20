@@ -22,6 +22,7 @@
 #include "game/input_actions.h" // INPUT_MASK_FORWARDS, input_virtual_axis (player grapple intent)
 #include "game/action_map/act_foot.h" // ACT_FOOT_MOVE_Y_VAXIS
 #include "engine/input/gamepad.h" // gamepad_set_shock
+#include "achievements/achievements.h"
 
 // Functions not yet in any header: declared here as in the original.
 // uc_orig: set_face_thing (fallen/Source/Person.cpp)
@@ -442,6 +443,9 @@ SLONG find_best_grapple(Thing* p_person)
             }
 
             set_grapple(p_person, best_target, grapples[best].Anim, best);
+            if (grapples[best].Anim == ANIM_PISTOL_WHIP) {
+                ACHIEVEMENTS_on_person_neutralized(p_person, best_target, false, true);
+            }
             return (1);
         }
         return (0);
@@ -1171,6 +1175,7 @@ SLONG apply_hit_to_person(Thing* p_thing, SLONG angle, SLONG type, SLONG damage,
         if (!shot) {
             if (person_has_gun_out(p_thing)) {
                 drop_current_gun(p_thing, 0);
+                ACHIEVEMENTS_on_melee_disarm(p_aggressor, p_thing);
             }
         }
 
@@ -1217,6 +1222,9 @@ SLONG apply_hit_to_person(Thing* p_thing, SLONG angle, SLONG type, SLONG damage,
             } else {
                 if (height == 0) {
                     sweep_feet(p_thing, p_aggressor, 0);
+                    if (p_aggressor && p_aggressor->Draw.Tweened && p_aggressor->Draw.Tweened->CurrentAnim == ANIM_LEG_SWEEP) {
+                        ACHIEVEMENTS_on_leg_sweep(p_aggressor, p_thing, true, false);
+                    }
                 } else {
                     if (shot && p_thing->Genus.Person->PlayerID && p_thing->State == STATE_MOVEING) {
                         return (damage);

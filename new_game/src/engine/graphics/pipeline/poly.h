@@ -327,7 +327,8 @@ static void inline POLY_fadeout_point(POLY_Point* pp)
 // the special pages occupy the top of the range and are referenced symbolically,
 // so growing the reserve only shifts their absolute indices (safe).
 // Bumped again from 112 to 115 for the three localization mod font pages below.
-#define POLY_NUM_PAGES (22 * 64 + 115)
+// Bumped from 115 to 116 for the single 1024x1024 achievements icon atlas page.
+#define POLY_NUM_PAGES (22 * 64 + 116)
 
 // Special texture page indices (relative to POLY_NUM_PAGES).
 // uc_orig: POLY_PAGE_FADE_MF (fallen/DDEngine/Headers/poly.h)
@@ -583,6 +584,8 @@ static void inline POLY_fadeout_point(POLY_Point* pp)
 #define POLY_PAGE_FONT2D_L10N (POLY_NUM_PAGES - 113)
 #define POLY_PAGE_MENUFONT_L10N (POLY_NUM_PAGES - 114)
 #define POLY_PAGE_MENUFONT_L10N_SHADOW (POLY_NUM_PAGES - 115)
+// OpenChaos: single 1024x1024 RGBA achievements icon atlas (achievements_atlas.png).
+#define POLY_PAGE_ACHIEVEMENTS (POLY_NUM_PAGES - 116)
 
 // uc_orig: POLY_frame_init (fallen/DDEngine/Headers/poly.h)
 // Clears polygon buffers for a new frame. keep_shadow_page/keep_text_page = UC_TRUE to preserve

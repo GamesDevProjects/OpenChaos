@@ -48,6 +48,7 @@
 #include "camera/fc_globals.h"
 #include "things/characters/anim_ids.h"
 #include "game/input_actions.h"
+#include "achievements/achievements.h"
 #include "game/input_actions_globals.h"
 #include "game/action_map/act_dev_console.h" // ACT_CONS_*
 #include "game/action_map/act_bangunsnotgames.h" // ACT_BANG_*
@@ -209,6 +210,7 @@ void parse_console(CBYTE* str)
                 CONSOLE_text_en("restored.", 5000);
                 break;
             case 4: // telw -- teleport to numbered waypoint
+                ACHIEVEMENTS_mark_cheated();
                 i = atoi(ptr);
                 way = eway_find(i);
                 if (way) {
@@ -289,6 +291,7 @@ void parse_console(CBYTE* str)
                 }
 
                 dkeys_have_been_used = UC_TRUE;
+                ACHIEVEMENTS_mark_cheated();
 
                 break;
 
@@ -300,6 +303,7 @@ void parse_console(CBYTE* str)
                 break;
 
             case 12: // win
+                ACHIEVEMENTS_mark_cheated();
                 GAME_STATE = GS_LEVEL_WON;
                 break;
 
@@ -354,6 +358,7 @@ void parse_console(CBYTE* str)
                     fade_black = 0;
                 break;
             case 21:
+                ACHIEVEMENTS_mark_cheated();
                 darci->Genus.Person->PersonType = PERSON_ROPER;
                 darci->Genus.Person->AnimType = ANIM_TYPE_ROPER;
                 darci->Draw.Tweened->TheChunk = &game_chunk[ANIM_TYPE_ROPER];
@@ -362,6 +367,7 @@ void parse_console(CBYTE* str)
                 set_person_idle(darci);
                 break;
             case 22:
+                ACHIEVEMENTS_mark_cheated();
                 darci->Genus.Person->PersonType = PERSON_DARCI;
                 darci->Genus.Person->AnimType = ANIM_TYPE_DARCI;
                 darci->Draw.Tweened->TheChunk = &game_chunk[ANIM_TYPE_DARCI];

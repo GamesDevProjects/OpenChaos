@@ -28,6 +28,7 @@
 #include "ui/hud/overlay.h"
 #include "things/vehicles/vehicle.h"
 #include "engine/graphics/pipeline/aeng.h"
+#include "achievements/achievements.h"
 #include "engine/graphics/render_interp.h"
 #include "things/core/interact.h"
 #include "things/core/thing.h"
@@ -8503,6 +8504,9 @@ void PCOM_oscillate_tympanum(
                         p_found,
                         sound_x,
                         sound_z);
+                    if (type == PCOM_SOUND_UNUSUAL && p_person == NET_PERSON(0)) {
+                        ACHIEVEMENTS_on_can_distract(p_found);
+                    }
                     SOUND_Curious(p_found);
                 }
 
@@ -8530,6 +8534,9 @@ void PCOM_oscillate_tympanum(
                         p_found,
                         sound_x,
                         sound_z);
+                    if (type == PCOM_SOUND_UNUSUAL && p_person == NET_PERSON(0)) {
+                        ACHIEVEMENTS_on_can_distract(p_found);
+                    }
                 }
 
                 break;

@@ -22,6 +22,7 @@
 #include "engine/input/gamepad.h" // gamepad_set_shock
 #include "assets/formats/anim_globals.h" // game_chunk
 #include "engine/graphics/pipeline/aeng.h" // MSG_add
+#include "achievements/achievements.h"
 
 // Forward declarations for functions not in any header (declared in originals).
 extern void add_damage_value_thing(Thing* p_thing, SLONG value);
@@ -265,6 +266,7 @@ SLONG damage_person_on_land(Thing* p_thing)
 
             return (1);
         }
+        ACHIEVEMENTS_on_hard_landing(p_thing, p_thing->DY, true);
     }
 
     return (0);

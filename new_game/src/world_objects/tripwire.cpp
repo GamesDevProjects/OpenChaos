@@ -5,6 +5,7 @@
 #include "things/characters/anim_ids.h"
 #include "world_objects/tripwire.h"
 #include "world_objects/tripwire_globals.h"
+#include "achievements/achievements.h"
 
 // uc_orig: TRIP_NOT_COLLIDED (fallen/Source/trip.cpp)
 #define TRIP_NOT_COLLIDED (-1)
@@ -139,6 +140,14 @@ void TRIP_process()
         }
 
         if (!WITHIN(tw->y, feet - 0x10, head + 0x10)) {
+            if (TRIP_collide(
+                    tw->x1, tw->z1,
+                    tw->x2, tw->z2,
+                    darci->WorldPos.X >> 8,
+                    darci->WorldPos.Z >> 8)
+                != TRIP_NOT_COLLIDED) {
+                ACHIEVEMENTS_on_hazard_jumped();
+            }
             continue;
         }
 

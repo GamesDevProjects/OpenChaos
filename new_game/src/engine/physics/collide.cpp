@@ -26,6 +26,7 @@ extern void set_tween_for_dy(Thing* p_person, SLONG dy);
 #include "map/pap.h" // PAP_calc_height_at, PAP_calc_height_at_thing
 #include "engine/console/console.h" // CONSOLE_text
 #include "engine/input/keyboard_globals.h" // ControlFlag
+#include "achievements/achievements.h"
 
 extern void add_debug_line(SLONG x1, SLONG y1, SLONG z1, SLONG x2, SLONG y2, SLONG z2, SLONG colour);
 
@@ -2074,6 +2075,7 @@ SLONG collide_against_things(
                                 radius,
                                 x1, z1, &tx2, &tz2)) {
                             sweep_feet(col_thing, p_thing, 0);
+                            ACHIEVEMENTS_on_leg_sweep(p_thing, col_thing, false, true);
                             ans = UC_TRUE;
                         }
                     }
@@ -2344,6 +2346,7 @@ void drop_on_heads(Thing* p_thing)
                                     }
 
                                     set_person_dead(col_thing, p_thing, PERSON_DEATH_TYPE_STAY_ALIVE, behind, 3);
+                                    ACHIEVEMENTS_on_drop_on_head(p_thing, col_thing, p_thing->DY);
                                 }
                             }
                         }
@@ -4191,6 +4194,7 @@ void create_shockwave(SLONG x, SLONG y, SLONG z, SLONG radius, SLONG maxdamage, 
 
             if (hitpoints > 30) {
                 knock_person_down(p_found, hitpoints, x, z, p_aggressor);
+                ACHIEVEMENTS_on_shockwave_hit(p_aggressor, p_found, hitpoints);
             } else if (!(p_found->State == STATE_JUMPING || (p_found->State == STATE_MOVEING && p_found->SubState == SUB_STATE_FLIPING))) {
                 set_face_pos(p_found, x, z);
                 set_person_recoil(p_found, ANIM_HIT_FRONT_MID, 0);

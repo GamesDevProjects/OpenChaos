@@ -19,6 +19,7 @@
 #include "engine/graphics/pipeline/poly.h"
 #include "map/level_pools.h"
 #include "things/characters/anim_ids.h"
+#include "achievements/achievements.h"
 
 // uc_orig: TICK_SHIFT_LOWRES (fallen/Source/dirt.cpp)
 #define TICK_SHIFT_LOWRES (TICK_SHIFT - 2)
@@ -1515,6 +1516,9 @@ void DIRT_process(void)
             }
 
             if (dd->y < floor) {
+                if (dd->type == DIRT_TYPE_THROWCAN) {
+                    ACHIEVEMENTS_on_can_event(i, nullptr, false);
+                }
                 under = floor - dd->y;
 
                 if (abs(dd->dy) > 8 << TICK_SHIFT) {
@@ -1972,6 +1976,9 @@ SLONG DIRT_shoot(Thing* p_person)
             }
             PYRO_hitspang(p_person, dd->x << 8, dd->y << 8, dd->z << 8);
             MFX_play_xyz(best_dirt, S_KICK_CAN, MFX_REPLACE, dd->x << 8, dd->y << 8, dd->z << 8);
+            if (dd->type == DIRT_TYPE_THROWCAN && dd->droll == THING_NUMBER(p_person)) {
+                ACHIEVEMENTS_on_can_event(best_dirt, p_person, true);
+            }
 
             break;
 

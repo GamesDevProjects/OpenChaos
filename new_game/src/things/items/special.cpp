@@ -3,6 +3,8 @@
 
 #include "things/core/statedef.h"
 #include "missions/eway.h"
+#include "missions/eway_globals.h"
+#include "achievements/achievements.h"
 #include "ai/pcom.h"
 #include "world_objects/dirt.h"
 #include "things/characters/anim_ids.h"
@@ -583,6 +585,7 @@ void special_normal(Thing* s_thing)
                 // (the "doesn't explode in hands" bug). Explode first,
                 // then handle the remaining inventory.
                 CreateGrenadeExplosion(s_thing->WorldPos.X, s_thing->WorldPos.Y + GRENADE_HAND_HEIGHT_Y, s_thing->WorldPos.Z, p_person);
+                ACHIEVEMENTS_on_grenade_hand_explosion(p_person);
 
                 p_person->Genus.Person->SpecialUse = NULL;
 
@@ -734,6 +737,9 @@ void special_normal(Thing* s_thing)
 
                         if (fy > (s_thing->WorldPos.Y + 0x2000 >> 8)) {
                             // Person jumped over the mine.
+                            if (p_person == NET_PERSON(0)) {
+                                ACHIEVEMENTS_on_hazard_jumped();
+                            }
                         } else {
                             // Bodyguards of the player do not trigger mines.
                             if (p_person->Genus.Person->pcom_ai == PCOM_AI_BODYGUARD && TO_THING(EWAY_get_person(p_person->Genus.Person->pcom_ai_other))->Genus.Person->PlayerID) {
@@ -847,6 +853,10 @@ void special_normal(Thing* s_thing)
                         break;
                     }
 
+                    if (s_thing->Genus.Special->waypoint > 0
+                        && s_thing->Genus.Special->waypoint < EWAY_way_upto) {
+                        ACHIEVEMENTS_on_treasure_pickup(EWAY_way[s_thing->Genus.Special->waypoint].id);
+                    }
                     PANEL_new_info_message(XLAT_str(x_message));
                     free_special(s_thing);
                     stat_count_bonus++;
