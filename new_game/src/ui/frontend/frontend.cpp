@@ -304,22 +304,51 @@ SLONG FRONTEND_AlterAlpha(SLONG rgb, SWORD add, SBYTE shift)
     return rgb | (alpha << 24);
 }
 
+// Vertical layout metrics for standard frontend menus (640x480 virtual space).
+// Default 50 px pitch fits up to 7 rows inside [100, 400] without scrolling.
+// On FE_MAINMENU with >7 items (8 items: 6 original + Extra Mission + Achievements),
+// use a compact 42 px pitch: olyfont2.tga glyphs are 30 px raw -> 22 px at BIG_FONT_SCALE
+// (192/256), and localized Cyrillic descenders reach 27 px, leaving 15-20 px vertical gap
+// while fitting all 8 rows (7 * 42 = 294 px) inside [100, 400] with zero scroll arrows.
+static constexpr SLONG FRONTEND_VIRTUAL_SCREEN_H = 480;
+static constexpr SLONG FRONTEND_MENU_VISIBLE_MIN_Y = 100;
+static constexpr SLONG FRONTEND_MENU_VISIBLE_MAX_Y = 400;
+static constexpr SLONG FRONTEND_MENU_DEFAULT_PITCH = 50;
+static constexpr SLONG FRONTEND_MENU_SCROLL_STEP = 10;
+static constexpr SLONG FRONTEND_MENU_MAX_VISIBLE_DEFAULT
+    = ((FRONTEND_MENU_VISIBLE_MAX_Y - FRONTEND_MENU_VISIBLE_MIN_Y) / FRONTEND_MENU_DEFAULT_PITCH) + 1;
+static constexpr SLONG FRONTEND_MAINMENU_COMPACT_PITCH = 42;
+
 // uc_orig: FRONTEND_recenter_menu (fallen/Source/frontend.cpp)
 // Vertically centers all menu items on screen.
-// Items are spaced 50px apart; base is clamped to minimum 100.
+// Standard menus use 50 px pitch with base clamped to >= 100; FE_MAINMENU switches
+// to the compact 42 px pitch when >7 items are present so all 8 items fit inside [100, 400].
 void FRONTEND_recenter_menu(void)
 {
+    const bool compact_main_menu = (menu_state.mode == FE_MAINMENU)
+        && (static_cast<SLONG>(menu_state.items) > FRONTEND_MENU_MAX_VISIBLE_DEFAULT);
+    const SLONG pitch = compact_main_menu
+        ? FRONTEND_MAINMENU_COMPACT_PITCH
+        : FRONTEND_MENU_DEFAULT_PITCH;
+
     MenuData* md = menu_data;
-    int iY = 0;
+    SLONG iY = 0;
     for (int i = 0; i < menu_state.items; i++) {
-        md->Y = iY;
+        md->Y = static_cast<UWORD>(iY);
         md++;
-        iY += 50;
+        iY += pitch;
     }
 
-    menu_state.base = (480 - menu_state.items * 50) >> 1;
-    if (menu_state.base < 100) {
-        menu_state.base = 100;
+    if (compact_main_menu && menu_state.items > 0) {
+        const SLONG span = (static_cast<SLONG>(menu_state.items) - 1) * pitch;
+        const SLONG visible_span = FRONTEND_MENU_VISIBLE_MAX_Y - FRONTEND_MENU_VISIBLE_MIN_Y;
+        const SLONG margin = (span < visible_span) ? ((visible_span - span) >> 1) : 0;
+        menu_state.base = static_cast<SWORD>(FRONTEND_MENU_VISIBLE_MIN_Y + margin);
+    } else {
+        menu_state.base = static_cast<SWORD>((FRONTEND_VIRTUAL_SCREEN_H - static_cast<SLONG>(menu_state.items) * pitch) >> 1);
+        if (menu_state.base < FRONTEND_MENU_VISIBLE_MIN_Y) {
+            menu_state.base = static_cast<SWORD>(FRONTEND_MENU_VISIBLE_MIN_Y);
+        }
     }
     menu_state.scroll = 0;
 }
@@ -2157,7 +2186,7 @@ void FRONTEND_display_overlay()
 
     for (i = 0; i < menu_state.items; i++, md++) {
         y = md->Y + menu_state.base - menu_state.scroll;
-        if ((y >= 100) && (y <= 400)) {
+        if ((y >= FRONTEND_MENU_VISIBLE_MIN_Y) && (y <= FRONTEND_MENU_VISIBLE_MAX_Y)) {
             rgb = FRONTEND_fix_rgb(fade_rgb, i == menu_state.selected);
             if ((md->Type == OT_BUTTON) && (md->Choices == (CBYTE*)1)) // 'greyed out'
             {
@@ -2179,14 +2208,14 @@ void FRONTEND_display_overlay()
             }
         } else {
             if (i == menu_state.selected) { // better do some scrolling
-                if (y < 100)
-                    menu_state.scroll -= 10;
-                if (y > 400)
-                    menu_state.scroll += 10;
+                if (y < FRONTEND_MENU_VISIBLE_MIN_Y)
+                    menu_state.scroll -= FRONTEND_MENU_SCROLL_STEP;
+                if (y > FRONTEND_MENU_VISIBLE_MAX_Y)
+                    menu_state.scroll += FRONTEND_MENU_SCROLL_STEP;
             }
-            if (y < 100)
+            if (y < FRONTEND_MENU_VISIBLE_MIN_Y)
                 arrow |= 1;
-            if (y > 400)
+            if (y > FRONTEND_MENU_VISIBLE_MAX_Y)
                 arrow |= 2;
         }
     }
