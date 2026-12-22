@@ -20,6 +20,7 @@
 #include "ui/frontend/frontend.h"
 #include "ui/frontend/frontend_globals.h"
 #include "ui/hud/panel.h"
+#include "ui/menus/gamemenu_globals.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -820,13 +821,13 @@ void ACHIEVEMENTS_pause_menu_hook(UBYTE* row)
         return;
 
     // Avoid duplicating if already present.
-    for (int i = 1; i < 8; ++i) {
+    for (int i = 1; i < GAMEMENU_MAX_WORDS; ++i) {
         if (row[i] == ACHIEVEMENTS_PAUSE_WORD_SENTINEL)
             return;
     }
 
-    // Append into first free slot in word[1..7].
-    for (int i = 1; i < 8; ++i) {
+    // Append into first free slot in word[1..GAMEMENU_MAX_WORDS-1].
+    for (int i = 1; i < GAMEMENU_MAX_WORDS; ++i) {
         if (row[i] == 0) {
             row[i] = ACHIEVEMENTS_PAUSE_WORD_SENTINEL;
             return;

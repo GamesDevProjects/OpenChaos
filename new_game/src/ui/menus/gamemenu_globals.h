@@ -3,11 +3,15 @@
 
 #include "engine/core/types.h"
 
-// Each menu entry: word[0] is the title string id, word[1..7] are the selectable item ids.
+// Maximum entries per menu row: word[0] is the title string id,
+// word[1..GAMEMENU_MAX_WORDS-1] are the selectable item ids.
+constexpr int GAMEMENU_MAX_WORDS = 10;
+
+// Each menu entry: word[0] is the title string id, word[1..GAMEMENU_MAX_WORDS-1] are the selectable item ids.
 // uc_orig: GAMEMENU_Menu (fallen/Source/gamemenu.cpp)
 typedef struct
 {
-    UBYTE word[8];
+    UBYTE word[GAMEMENU_MAX_WORDS];
 } GAMEMENU_Menu;
 
 // Menu table indexed by GAMEMENU_MENU_TYPE_* constants.

@@ -39,6 +39,7 @@
 #include "assets/formats/anim_globals.h" // game_chunk, anim_chunk
 #include "ui/hud/panel.h" // PANEL_draw_quad, PANEL_new_text_init
 #include "ui/frontend/frontend_globals.h" // complete_point, mission_hierarchy, best_found
+#include "ui/menus/gamemenu_globals.h" // GAMEMENU_MAX_WORDS
 #include "game/game_globals.h" // form_leave_map
 #include "game/input_actions.h" // process_hardware_level_input_for_player, input_actions_clear_ak47_reload_gate
 #include "missions/memory.h" // MEM_STATIC, MEM_DYNAMIC, uncache
@@ -130,9 +131,10 @@ constexpr float QS_TEXT_MAX_WIDTH = QS_MENU_FRAME_W - 2.0F * 20.0F;
 constexpr UBYTE QS_REASON_ALPHA = 128;
 constexpr UBYTE QS_WARN_ALPHA = 255;
 
-// GAMEMENU_Menu.word[8]: word[0] is the title, word[1..7] the items
-// (ui/menus/gamemenu_globals.h). The hook inserts our items after item 1.
-constexpr SLONG QS_MENU_ROW_WORDS = 8;
+// GAMEMENU_Menu.word[GAMEMENU_MAX_WORDS]: word[0] is the title,
+// word[1..GAMEMENU_MAX_WORDS-1] the items (ui/menus/gamemenu_globals.h).
+// The hook inserts our items after item 1.
+constexpr SLONG QS_MENU_ROW_WORDS = GAMEMENU_MAX_WORDS;
 constexpr SLONG QS_MENU_FIRST_INSERT = 2;
 
 // EWAY_time / EWAY_tick are derived from EWAY_time_accurate every tick

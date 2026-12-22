@@ -55,8 +55,8 @@ constexpr UBYTE FE_FADE_OUT_STATE = 2;
 constexpr int ASCII_LIMIT = 0x80;
 constexpr int32_t STICK_AXIS_CENTER = 32768;
 
-// Pause-menu word[] capacity (automatically tracks GAMEMENU_Menu::word[]).
-constexpr int PAUSE_MENU_WORD_CAP = static_cast<int>(sizeof(GAMEMENU_Menu::word) / sizeof(GAMEMENU_Menu::word[0]));
+// Pause-menu word[] capacity (shared constant from gamemenu_globals.h).
+constexpr int PAUSE_MENU_WORD_CAP = GAMEMENU_MAX_WORDS;
 
 // Outer panel frame
 constexpr float BOX_X1 = 24.0f;
@@ -259,6 +259,12 @@ struct SettingsUIState {
 
     // Active tab's visible row list (rebuilt when opening or switching tabs).
     std::vector<RowId> rows;
+
+    // Pause Menu auto-repeat timers (reset on each open_settings).
+    InputAutoRepeat ar_up;
+    InputAutoRepeat ar_down;
+    InputAutoRepeat ar_left;
+    InputAutoRepeat ar_right;
 };
 
 SettingsUIState s_ui;
@@ -946,6 +952,10 @@ void open_settings(bool in_pause)
     s_ui.apply_bar_focused = false;
     s_ui.modal_open = false;
     s_ui.modal_selection = MODAL_OPTION_APPLY;
+    s_ui.ar_up = {};
+    s_ui.ar_down = {};
+    s_ui.ar_left = {};
+    s_ui.ar_right = {};
 
     // Load original display settings for staging.
     s_ui.orig_fullscreen = SETTINGS_get_fullscreen();
@@ -1798,7 +1808,7 @@ bool SETTINGS_frontend_handle_input(SLONG input, UBYTE any_button, UBYTE* out_re
 }
 
 // ---------------------------------------------------------------------------
-// Pause Menu hooks (wired into gamemenu.cpp in Task 3)
+// Pause Menu hooks (wired into gamemenu.cpp)
 // ---------------------------------------------------------------------------
 
 void SETTINGS_pause_menu_hook(UBYTE* row)
@@ -1812,7 +1822,7 @@ void SETTINGS_pause_menu_hook(UBYTE* row)
             return;
     }
 
-    // Append into first free slot in word[1..PAUSE_MENU_WORD_CAP-1].
+    // Append into first free slot in word[1..GAMEMENU_MAX_WORDS-1].
     for (int i = 1; i < PAUSE_MENU_WORD_CAP; ++i) {
         if (row[i] == 0) {
             row[i] = SETTINGS_PAUSE_WORD_SENTINEL;
@@ -1837,6 +1847,7 @@ bool SETTINGS_pause_handle_cancel(void)
         MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
         return true;
     }
+    MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
     return false;
 }
 
@@ -1844,11 +1855,6 @@ bool SETTINGS_pause_process(void)
 {
     if (!g_feature_flags.ext_settings_menu)
         return false;
-
-    static InputAutoRepeat ar_up;
-    static InputAutoRepeat ar_down;
-    static InputAutoRepeat ar_left;
-    static InputAutoRepeat ar_right;
 
     const bool kb_up = input_key_held(ACT_MENU_NAV_UP_KKEY) || input_key_held(ACT_MENU_NAV_UP_ALT_KKEY);
     const bool kb_dn = input_key_held(ACT_MENU_NAV_DOWN_KKEY) || input_key_held(ACT_MENU_NAV_DOWN_ALT_KKEY);
@@ -1893,44 +1899,56 @@ bool SETTINGS_pause_process(void)
 
     const bool up_jp = input_key_just_pressed(ACT_MENU_NAV_UP_KKEY)
         || input_key_just_pressed(ACT_MENU_NAV_UP_ALT_KKEY)
-        || input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_UP_GDIR)
+        || (st_up && input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_UP_GDIR))
         || input_btn_just_pressed(ACT_MENU_NAV_UP_GBTN);
     const bool dn_jp = input_key_just_pressed(ACT_MENU_NAV_DOWN_KKEY)
         || input_key_just_pressed(ACT_MENU_NAV_DOWN_ALT_KKEY)
-        || input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_DOWN_GDIR)
+        || (st_dn && input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_DOWN_GDIR))
         || input_btn_just_pressed(ACT_MENU_NAV_DOWN_GBTN);
     const bool lt_jp = input_key_just_pressed(ACT_MENU_NAV_LEFT_KKEY)
         || input_key_just_pressed(ACT_MENU_NAV_LEFT_ALT_KKEY)
-        || input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_LEFT_GDIR)
+        || (st_lt && input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_LEFT_GDIR))
         || input_btn_just_pressed(ACT_MENU_NAV_LEFT_GBTN);
     const bool rt_jp = input_key_just_pressed(ACT_MENU_NAV_RIGHT_KKEY)
         || input_key_just_pressed(ACT_MENU_NAV_RIGHT_ALT_KKEY)
-        || input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_RIGHT_GDIR)
+        || (st_rt && input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_RIGHT_GDIR))
         || input_btn_just_pressed(ACT_MENU_NAV_RIGHT_GBTN);
 
-    bool nav_up = ar_up.tick_combined(up_jp, up_held);
-    bool nav_dn = ar_down.tick_combined(dn_jp, dn_held);
+    bool nav_up = s_ui.ar_up.tick_combined(up_jp, up_held);
+    bool nav_dn = s_ui.ar_down.tick_combined(dn_jp, dn_held);
     if (up_held && dn_held) {
         nav_up = false;
         nav_dn = false;
     }
 
-    bool nav_lt = ar_left.tick_combined(lt_jp, lt_held);
-    bool nav_rt = ar_right.tick_combined(rt_jp, rt_held);
+    bool nav_lt = s_ui.ar_left.tick_combined(lt_jp, lt_held);
+    bool nav_rt = s_ui.ar_right.tick_combined(rt_jp, rt_held);
     if (lt_held && rt_held) {
         nav_lt = false;
         nav_rt = false;
     }
 
-    const bool tab_prev = (!ControlFlag && input_key_just_pressed(KKEY_Q))
+    const bool tab_prev = (!ControlFlag && input_gameplay_enabled() && input_key_just_pressed(KKEY_Q))
         || input_btn_just_pressed(GBTN_L1);
-    const bool tab_next = (!ControlFlag && input_key_just_pressed(KKEY_E))
+    const bool tab_next = (!ControlFlag && input_gameplay_enabled() && input_key_just_pressed(KKEY_E))
         || input_btn_just_pressed(GBTN_R1);
 
-    const bool confirm = input_key_just_pressed(ACT_MENU_CONFIRM_1_KKEY)
-        || input_key_just_pressed(ACT_MENU_CONFIRM_2_KKEY)
-        || input_key_just_pressed(ACT_MENU_CONFIRM_3_KKEY)
-        || input_btn_just_pressed(ACT_MENU_CONFIRM_GBTN);
+    // Consume sticky press_pending on confirm (matching gamemenu.cpp) so a
+    // Space/Enter/Cross toggle inside Settings cannot leak back into the Pause
+    // Menu and auto-confirm Resume when pressing Esc.
+    const bool confirm_kb1 = input_key_press_pending(ACT_MENU_CONFIRM_1_KKEY);
+    const bool confirm_kb2 = input_key_press_pending(ACT_MENU_CONFIRM_2_KKEY);
+    const bool confirm_kb3 = input_key_press_pending(ACT_MENU_CONFIRM_3_KKEY);
+    const bool confirm_gp = input_btn_press_pending(ACT_MENU_CONFIRM_GBTN);
+    const bool confirm = confirm_kb1 || confirm_kb2 || confirm_kb3 || confirm_gp;
+    if (confirm_kb1)
+        input_key_force_release(ACT_MENU_CONFIRM_1_KKEY);
+    if (confirm_kb2)
+        input_key_force_release(ACT_MENU_CONFIRM_2_KKEY);
+    if (confirm_kb3)
+        input_key_force_release(ACT_MENU_CONFIRM_3_KKEY);
+    if (confirm_gp)
+        input_btn_consume(ACT_MENU_CONFIRM_GBTN);
 
     handle_common_nav(
         nav_up, nav_dn, nav_lt, nav_rt,
