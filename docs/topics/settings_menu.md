@@ -42,7 +42,7 @@ All settings persist to `OpenChaos.config.json` in the OS per-user data folder:
 | Label | Config key | Type / Range / Presets | Default | Apply mode |
 |---|---|---|---|---|
 | Display Mode | `video.fullscreen`, `video.exclusive_fullscreen` | `Borderless` (`true`/`false`), `Fullscreen` (`true`/`true`), `Windowed` (`false`/`false`) | `Borderless` | Restart-staged (Main Menu only) |
-| Resolution | `video.fullscreen_width`, `video.fullscreen_height` / `video.windowed_width`, `video.windowed_height` | Fullscreen: raw hardware SDL3 modes (`0x0` = desktop native). Windowed: hardware modes + presets (`>= 640x480`, `<= desktop`). Disabled in Borderless | `0 x 0` (FS) / `640 x 480` (Win) | Restart-staged (Main Menu only; independent FS & Windowed sizes; clears `video.windowed_maximized = false` in Windowed) |
+| Resolution | `video.fullscreen_width`, `video.fullscreen_height` / `video.windowed_width`, `video.windowed_height` | Fullscreen: raw hardware SDL3 modes (`0x0` = desktop native). Windowed: hardware modes + presets (`>= 640x480`, `<= desktop`). Disabled in Borderless (displays `Native Desktop`) | `0 x 0` (FS) / `640 x 480` (Win) | Restart-staged (Main Menu only; independent FS & Windowed sizes; clears `video.windowed_maximized = false` in Windowed) |
 | Render Scale | `video.render_scale` | `float` `0.25`–`1.00`, step `0.05` (`25%`–`100%`) | `1.00` | Live (`ge_resize_display()`) |
 | Field of View | `video.fov_scale` | `float` `0.75`–`1.40`, step `0.05` (`0.75x`–`1.40x`) | `1.00` | Live (`AENG_lens` + `POLY_our_zoom` / `POLY_sprite_scale`) |
 | Aspect Ratio Limit | `video.ultrawide_unlock` | `bool` (`18:9 Cap` / `Unlocked`) | `false` | Live (`ge_resize_display()`; portrait floor `FOV_MIN_ASPECT` remains enforced) |
@@ -130,9 +130,9 @@ Two resolution lists back the **Resolution** row:
 
 In the Pause Menu (`in_pause == true`), restarting mid-mission would discard unsaved mission progress. Accordingly:
 
-- **Display Mode**, **Resolution**, and **Language** are rendered in muted grey (`COL_MUTED`), ignore Left/Right/Confirm edits, and show the footer hint: `Available in Main Menu only (requires restart).`
+- **Display Mode**, **Resolution**, and **Language** are rendered in muted grey (`COL_MUTED`), ignore Left/Right/Confirm edits, and show the footer hint: `Available in Main Menu only (requires restart).` When Display Mode is `Borderless`, **Resolution** displays `Native Desktop` instead of a numeric resolution.
 - All other rows (live Video, Graphics, Controls, Audio, and live Game settings) remain fully interactive over the live 3D scene.
-- In the Main Menu (`in_pause == false`), **Resolution** is also disabled while staged Display Mode is `Borderless`, showing the hint: `Borderless uses desktop resolution (use Render Scale).`
+- In the Main Menu (`in_pause == false`), **Resolution** is also disabled while staged Display Mode is `Borderless`, displaying `Native Desktop` and showing the hint: `Borderless uses desktop resolution (use Render Scale).`
 
 ## Minimal-invasion architecture
 

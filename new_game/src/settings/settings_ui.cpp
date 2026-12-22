@@ -885,11 +885,7 @@ std::string row_value_text(RowId row)
         return LOC_own("Borderless");
     case RowId::Resolution: {
         if (s_ui.staged_display_mode == SettingsDisplayMode::Borderless) {
-            if (s_ui.desktop_w > 0 && s_ui.desktop_h > 0) {
-                std::snprintf(buf, sizeof(buf), "%d x %d", s_ui.desktop_w, s_ui.desktop_h);
-                return std::string(buf);
-            }
-            return LOC_own("Desktop");
+            return LOC_own("Native Desktop");
         }
         if (s_ui.staged_display_mode == SettingsDisplayMode::Fullscreen) {
             int w = s_ui.desktop_w > 0 ? s_ui.desktop_w : SETTINGS_MIN_WINDOW_W;
