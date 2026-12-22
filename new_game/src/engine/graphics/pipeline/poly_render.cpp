@@ -41,6 +41,12 @@ void POLY_reset_render_states()
     RenderStates_OK = false;
 }
 
+void POLY_reinit_render_states(void)
+{
+    RenderStates_OK = false;
+    POLY_init_render_states();
+}
+
 // uc_orig: POLY_init_texture_flags (fallen/DDEngine/Source/polyrenderstate.cpp)
 void POLY_init_texture_flags(void)
 {

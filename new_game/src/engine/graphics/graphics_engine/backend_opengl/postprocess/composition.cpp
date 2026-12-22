@@ -188,6 +188,16 @@ bool create_attachments(int32_t w, int32_t h)
 
 static bool s_aa_enabled = true;
 
+void composition_set_aa(bool enabled)
+{
+    s_aa_enabled = enabled;
+}
+
+bool composition_get_aa()
+{
+    return s_aa_enabled;
+}
+
 bool composition_init(int32_t scene_w, int32_t scene_h)
 {
     s_aa_enabled = OC_CONFIG_get_int("video", "antialiasing", 1) != 0;

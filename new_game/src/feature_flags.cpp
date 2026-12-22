@@ -11,4 +11,5 @@ FeatureFlags g_feature_flags = {
     .ext_extra_missions = true,
     .ext_dialogue_fixes = true,
     .ext_achievements = true,
+    .ext_settings_menu = true,
 };

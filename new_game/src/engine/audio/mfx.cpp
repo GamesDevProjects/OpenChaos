@@ -218,6 +218,7 @@ static void InitVoices()
         Voices[ii].smp = NULL;
         Voices[ii].handle = NULL;
         Voices[ii].is3D = false;
+        Voices[ii].base_gain = 1.0f;
     }
 
     for (ii = 0; ii < MAX_QWAVE; ii++) {
@@ -375,6 +376,7 @@ static SLONG SetupVoiceTalk(MFX_Voice* vptr, char* filename)
     vptr->playing = false;
     vptr->ratemult = 1.0;
     vptr->gain = 1.0;
+    vptr->base_gain = 1.0f;
 
     if (!Volumes[SMP_Effect]) {
         return UC_FALSE;
@@ -405,6 +407,7 @@ static void SetupVoice(MFX_Voice* vptr, UWORD channel_id, ULONG wave, ULONG flag
     vptr->playing = false;
     vptr->ratemult = 1.0;
     vptr->gain = 1.0;
+    vptr->base_gain = 1.0f;
 
     if (wave >= NumSamples) {
         return;
@@ -549,19 +552,20 @@ static void SetVoiceGain(MFX_Voice* vptr, float gain)
         return;
     }
 
-    gain *= Volumes[vptr->smp->type];
+    vptr->base_gain = gain;
+    const float scaled_gain = gain * Volumes[vptr->smp->type];
 
     if (vptr->handle) {
         if (vptr->is3D) {
-            alSourcef(vptr->handle, AL_GAIN, gain);
+            alSourcef(vptr->handle, AL_GAIN, scaled_gain);
         } else {
-            alSourcef(vptr->handle, AL_GAIN, gain * Gain2D);
+            alSourcef(vptr->handle, AL_GAIN, scaled_gain * Gain2D);
         }
     }
     if (vptr->queue) {
         vptr->queue->gain = gain;
     }
-    vptr->gain = gain;
+    vptr->gain = scaled_gain;
 }
 
 // Tail (in PCM bytes) before the true end at which an MFX_EARLY_OUT voice is
@@ -757,16 +761,39 @@ void MFX_get_volumes(SLONG* fx, SLONG* amb, SLONG* mus)
     *mus = SLONG(127 * Volumes[SMP_Music]);
 }
 
+void MFX_set_volumes_float(float fx, float amb, float mus)
+{
+    fx = std::min(std::max(fx, 0.0f), 1.0f);
+    amb = std::min(std::max(amb, 0.0f), 1.0f);
+    mus = std::min(std::max(mus, 0.0f), 1.0f);
+
+    Volumes[SMP_Effect] = fx;
+    Volumes[SMP_Ambient] = amb;
+    Volumes[SMP_Music] = mus;
+
+    for (int ii = 0; ii < MAX_VOICE; ii++) {
+        MFX_Voice* v = &Voices[ii];
+        if (!v->smp || !v->handle) {
+            continue;
+        }
+        const float scaled = v->base_gain * Volumes[v->smp->type];
+        alSourcef(v->handle, AL_GAIN, v->is3D ? scaled : scaled * Gain2D);
+        v->gain = scaled;
+    }
+}
+
 // uc_orig: MFX_set_volumes (fallen/DDLibrary/Source/MFX.cpp)
 void MFX_set_volumes(SLONG fx, SLONG amb, SLONG mus)
 {
-    fx = std::min(std::max(fx, (SLONG)0), (SLONG)127);
-    amb = std::min(std::max(amb, (SLONG)0), (SLONG)127);
-    mus = std::min(std::max(mus, (SLONG)0), (SLONG)127);
+    static constexpr SLONG MFX_VOLUME_MAX = 127;
+    fx = std::min(std::max(fx, (SLONG)0), MFX_VOLUME_MAX);
+    amb = std::min(std::max(amb, (SLONG)0), MFX_VOLUME_MAX);
+    mus = std::min(std::max(mus, (SLONG)0), MFX_VOLUME_MAX);
 
-    Volumes[SMP_Effect] = float(fx) / 127.0f;
-    Volumes[SMP_Ambient] = float(amb) / 127.0f;
-    Volumes[SMP_Music] = float(mus) / 127.0f;
+    MFX_set_volumes_float(
+        float(fx) / float(MFX_VOLUME_MAX),
+        float(amb) / float(MFX_VOLUME_MAX),
+        float(mus) / float(MFX_VOLUME_MAX));
 }
 
 // uc_orig: MFX_play_xyz (fallen/DDLibrary/Source/MFX.cpp)

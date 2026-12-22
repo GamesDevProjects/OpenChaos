@@ -40,6 +40,9 @@ float OC_CONFIG_get_float(const char* section, const char* key, float def,
 // another type is reset to def and saved.
 std::string OC_CONFIG_get_string(const char* section, const char* key, const char* def);
 
+// Write a boolean value (as JSON true/false) and immediately flush to disk.
+void OC_CONFIG_set_bool(const char* section, const char* key, bool value);
+
 // Write an integer value and immediately flush to disk.
 void OC_CONFIG_set_int(const char* section, const char* key, int value);
 

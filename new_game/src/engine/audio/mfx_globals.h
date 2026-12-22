@@ -70,6 +70,7 @@ struct MFX_Voice {
     bool playing;
     float ratemult;
     float gain;
+    float base_gain = 1.0f; // unscaled per-voice gain, used to recompute AL_GAIN on live volume changes
 };
 
 // uc_orig: MAX_VOICE (fallen/DDLibrary/Source/MFX.cpp)

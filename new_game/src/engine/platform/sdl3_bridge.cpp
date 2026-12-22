@@ -2,8 +2,10 @@
 
 #include "engine/platform/sdl3_bridge.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
+#include <vector>
 // Needed for linux build
 #include <ctype.h>
 
@@ -435,6 +437,75 @@ bool sdl3_display_get_physical_ppcm(float* ppcm)
     (void)ppcm;
     return false;
 #endif
+}
+
+int sdl3_display_get_resolutions(SDL3_DisplaySize* out, int max_count,
+    int* out_desktop_w, int* out_desktop_h)
+{
+    if (out_desktop_w)
+        *out_desktop_w = 0;
+    if (out_desktop_h)
+        *out_desktop_h = 0;
+
+    SDL_DisplayID display = s_window ? SDL_GetDisplayForWindow(s_window) : 0;
+    if (display == 0)
+        display = SDL_GetPrimaryDisplay();
+    if (display == 0)
+        return 0;
+
+    auto mode_to_phys = [](const SDL_DisplayMode* m, int* pw, int* ph) {
+        const float density = (m->pixel_density > 0.0f) ? m->pixel_density : 1.0f;
+        *pw = (int)((float)m->w * density + 0.5f);
+        *ph = (int)((float)m->h * density + 0.5f);
+    };
+
+    std::vector<SDL3_DisplaySize> sizes;
+
+    const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display);
+    if (desktop) {
+        int dw = 0, dh = 0;
+        mode_to_phys(desktop, &dw, &dh);
+        if (dw > 0 && dh > 0) {
+            if (out_desktop_w)
+                *out_desktop_w = dw;
+            if (out_desktop_h)
+                *out_desktop_h = dh;
+            sizes.push_back({ dw, dh });
+        }
+    }
+
+    int mode_count = 0;
+    SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &mode_count);
+    if (modes) {
+        for (int i = 0; i < mode_count; i++) {
+            if (!modes[i])
+                continue;
+            int pw = 0, ph = 0;
+            mode_to_phys(modes[i], &pw, &ph);
+            if (pw > 0 && ph > 0)
+                sizes.push_back({ pw, ph });
+        }
+        SDL_free(modes);
+    }
+
+    std::sort(sizes.begin(), sizes.end(), [](const SDL3_DisplaySize& a, const SDL3_DisplaySize& b) {
+        if (a.width != b.width)
+            return a.width < b.width;
+        return a.height < b.height;
+    });
+    sizes.erase(std::unique(sizes.begin(), sizes.end(), [](const SDL3_DisplaySize& a, const SDL3_DisplaySize& b) {
+        return a.width == b.width && a.height == b.height;
+    }),
+        sizes.end());
+
+    if (!out || max_count <= 0)
+        return 0;
+
+    const int total = (int)sizes.size();
+    const int n = (total < max_count) ? total : max_count;
+    for (int i = 0; i < n; i++)
+        out[i] = sizes[(size_t)i];
+    return n;
 }
 
 bool sdl3_window_is_maximized()

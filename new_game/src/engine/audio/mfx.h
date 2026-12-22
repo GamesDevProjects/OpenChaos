@@ -53,6 +53,8 @@ struct Thing;
 void MFX_get_volumes(SLONG* fx, SLONG* amb, SLONG* mus);
 // uc_orig: MFX_set_volumes (fallen/DDLibrary/Headers/MFX.h)
 void MFX_set_volumes(SLONG fx, SLONG amb, SLONG mus);
+// Float 0..1 volume setter: updates Volumes[] and live OpenAL source gains immediately.
+void MFX_set_volumes_float(float fx, float amb, float mus);
 
 // uc_orig: MFX_play_xyz (fallen/DDLibrary/Headers/MFX.h)
 void MFX_play_xyz(UWORD channel_id, ULONG wave, ULONG flags, SLONG x, SLONG y, SLONG z);

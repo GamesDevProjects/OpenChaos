@@ -52,6 +52,20 @@ void* sdl3_window_get_native_handle();
 // the user-configured display_ppcm override.
 bool sdl3_display_get_physical_ppcm(float* ppcm);
 
+// Physical pixel size of a display mode / resolution.
+struct SDL3_DisplaySize {
+    int width;
+    int height;
+};
+
+// Enumerate supported physical display resolutions for the window's current
+// display (or the primary display if no window exists yet), deduplicated and
+// sorted ascending by (width, height). Writes up to max_count entries into
+// `out` and returns the number written. Also writes the desktop resolution in
+// physical pixels to *out_desktop_w / *out_desktop_h when non-null.
+int sdl3_display_get_resolutions(SDL3_DisplaySize* out, int max_count,
+    int* out_desktop_w, int* out_desktop_h);
+
 // Returns true if the window is currently maximized.
 bool sdl3_window_is_maximized();
 
