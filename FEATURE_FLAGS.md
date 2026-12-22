@@ -2,7 +2,7 @@
 
 Runtime flags for functionality that differs from the original release.
 
-In GamesDevProjects fork builds (`gamesdev/build`), the released `ext_*` flags are enabled in `new_game/src/feature_flags.cpp` while `cut_bats` stays OFF. Core remaster features added under the cohesive remaster policy — such as KBM key rebinding, Classic 1999 Controls, Pause Menu `Help` removal, and `Settings → Game → About` — ship directly without adding new `ext_*` flags.
+In Basov Works fork builds (`gamesdev/build`), the released `ext_*` flags are enabled in `new_game/src/feature_flags.cpp` while `cut_bats` stays OFF. Core remaster features added under the cohesive remaster policy — such as KBM key rebinding, Classic 1999 Controls, Pause Menu `Help` removal, and `Settings → Game → About` — ship directly without adding new `ext_*` flags.
 
 ## Flag categories
 

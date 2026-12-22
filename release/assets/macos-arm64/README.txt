@@ -1,9 +1,9 @@
-OpenChaos v{{VERSION}} (GamesDevProjects Fork)
+OpenChaos v{{VERSION}} (Basov Works Fork)
 =========
 
 Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions).
 
-GamesDevProjects fork & community:
+Basov Works fork & community:
 - GitHub:  https://github.com/GamesDevProjects/OpenChaos
 - Editor (casual): https://github.com/GamesDevProjects/OpenChaos-BlockEditor
 - Darcis Shield (full editor suite): https://github.com/SirSwish/Darcis-Shield

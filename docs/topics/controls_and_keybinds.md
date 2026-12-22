@@ -4,7 +4,7 @@ Documented: 2026-12-22
 
 Unified Keyboard & Mouse (KBM) rebinding, a 100% authentic **Classic 1999 PC** control scheme, a 3-column **Settings → Controls → Key Bindings** screen with read-only Xbox/PlayStation gamepad icons, removal of the legacy Pause Menu **Help** screen, and the **Settings → Game → About** screen.
 
-Per the fork's cohesive remaster policy, these features ship directly on `gamesdev/build` without a new `ext_*` compile-time feature flag (Settings UI integration stays behind the existing `ext_settings_menu` flag, enabled in GamesDevProjects builds; see [settings_menu.md](settings_menu.md)).
+Per the fork's cohesive remaster policy, these features ship directly on `gamesdev/build` without a new `ext_*` compile-time feature flag (Settings UI integration stays behind the existing `ext_settings_menu` flag, enabled in Basov Works builds; see [settings_menu.md](settings_menu.md)).
 
 ## Overview
 

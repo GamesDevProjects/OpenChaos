@@ -364,7 +364,7 @@ CBYTE* CREDITS_bands[] = {
 // '_' in these strings — write "THIRD PARTY LICENSES" / project page instead.
 CBYTE* CREDITS_openchaos[] = {
     "~BOpenChaos  v" OPENCHAOS_VERSION,
-    "~IGamesDevProjects Fork",
+    "~IBasov Works Fork",
     NULL,
     "This is an unofficial modernization",
     "of Urban Chaos (1999) by Mucky Foot,",
@@ -374,7 +374,7 @@ CBYTE* CREDITS_openchaos[] = {
     NULL,
     "An open-source fan project.",
     NULL,
-    "~BGamesDevProjects Fork",
+    "~BBasov Works Fork",
     "\tgithub.com/GamesDevProjects/OpenChaos",
     "\tyoutube.com/@basovav",
     "\tboosty.to/gamesdev",

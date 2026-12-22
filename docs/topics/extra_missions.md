@@ -4,7 +4,7 @@ Documented: 2026-12-17
 
 The **Extra Mission** selector in the main menu lets players launch standalone mission collections (such as the bundled 63 cut and hidden retail levels) and community-made custom campaigns without touching the vanilla campaign map or vanilla saves.
 
-The feature is gated by the compile-time flag `ext_extra_missions` (`new_game/src/feature_flags.cpp`, enabled in GamesDevProjects builds).
+The feature is gated by the compile-time flag `ext_extra_missions` (`new_game/src/feature_flags.cpp`, enabled in Basov Works builds).
 
 ## Two ways to build a custom campaign
 

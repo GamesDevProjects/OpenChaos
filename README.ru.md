@@ -1,9 +1,9 @@
 [English](README.md) | [Русский](README.ru.md)
 
-# OpenChaos (форк GamesDevProjects)
+# OpenChaos (форк Basov Works)
 
 <div align="center">
-  <img src="./docs/assets/header_ru.png" alt="GamesDev: Проект по восстановлению игр - Urban Chaos">
+  <img src="./docs/assets/header_ru.png" alt="Basov Works: Urban Chaos">
 </div>
 
 > Я **@!!ex**, 20 лет в геймдеве. Сейчас занимаюсь восстановлением старых игр. Перед вами один из таких проектов.

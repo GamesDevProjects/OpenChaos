@@ -6,7 +6,7 @@ A unified 5-tab **Settings** menu accessible from both the **Main Menu** (`Optio
 
 ## Enabling it
 
-Behind the compile-time feature flag `ext_settings_menu` in `new_game/src/feature_flags.h` and `new_game/src/feature_flags.cpp` (enabled in GamesDevProjects builds).
+Behind the compile-time feature flag `ext_settings_menu` in `new_game/src/feature_flags.h` and `new_game/src/feature_flags.cpp` (enabled in Basov Works builds).
 
 - **When `ext_settings_menu = true`:** Main Menu `Options` opens the unified 5-tab Settings screen (`FE_SETTINGS`), Pause Menu adds a `SETTINGS` row (`GAMEMENU_MENU_TYPE_SETTINGS`), Exclusive Fullscreen (`video.exclusive_fullscreen`) and Windows `Borderless (Live)` (`video.borderless_live`) are honored, and runtime FOV (`video.fov_scale`) and ultrawide unlock (`video.ultrawide_unlock`) are active.
 - **When `ext_settings_menu = false`:** all UI hooks are no-ops, Main Menu `Options` opens the original `FE_CONFIG` screen, Pause Menu keeps its pre-feature items and spacing, `video.exclusive_fullscreen` and `video.borderless_live` are treated as `false` (Borderless / Windowed only), FOV uses compile-time `OC_FOV_MULTIPLIER` (`1.0f`), and the `18:9` upper aspect clamp (`FOV_CAP_ASPECT`) stays unconditionally enforced.
