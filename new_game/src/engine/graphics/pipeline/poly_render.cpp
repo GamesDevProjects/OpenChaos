@@ -1084,9 +1084,9 @@ void POLY_init_render_states()
                 break;
 
             // OpenChaos: identical additive state to NEWFONT_INVERSE but samples the
-            // license-clean English replacement menu atlas. Used by our always-English
-            // menu text (help screens) so it renders correctly even when the game's
-            // menu font atlas (olyfont2.tga) was localised/overwritten.
+            // license-clean English replacement menu atlas. Used by our own menu text
+            // (Settings, Achievements, quicksave notices, etc.) so it renders correctly
+            // even when the game's menu font atlas (olyfont2.tga) was localised/overwritten.
             case POLY_PAGE_MENUFONT_ALT:
                 SET_TEXTURE((TEXTURE_page_menufont_alt));
                 pa->RS.SetDepthEnabled(false);

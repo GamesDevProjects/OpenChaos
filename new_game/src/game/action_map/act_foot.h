@@ -24,6 +24,15 @@
 // Step plan (this header is populated in step 3c.5) → see
 //   archive/new_game_devlog/input_system/action_map/plan.md
 //
+// NOTE (rebindable KBM controls): live gameplay keyboard & mouse bindings
+// (both Modern and Classic 1999 schemes) are now owned by
+//   new_game/src/keybinds/keybinds_core.cpp (KEYBINDS_modern_* / KEYBINDS_classic_*).
+// The rebindable ACT_FOOT_*_KKEY and ACT_FOOT_*_MBTN constants below are kept
+// as Modern default reference constants only — changing them does not change
+// live gameplay bindings. Fixed non-rebindable KKEYs (ACT_FOOT_INVENTORY_KKEY
+// for legacy SELECT, ACT_FOOT_OPEN_DEV_CONSOLE_KKEY) and all gamepad/virtual-
+// axis constants (*_GBTN, *_GTRIG, *_GAXIS, *_VAXIS) remain live.
+//
 // Device codes used as values (KKEY_*, GBTN_*, GTRIG_*, MAXIS_*, ...) live in
 //   new_game/src/game/action_map/input_codes.h
 // =============================================================================
@@ -37,11 +46,8 @@
 // implemented in get_hardware_input — see TODO step 7 in
 // archive/new_game_devlog/input_system/keyboard_mouse_layout.md.
 //
-// Old "tanky" arrow-key controls (↑↓ = fwd/back digital, ←→ = tank turn) are
-// preserved as commented-out aliases below — if anyone ever wants to bring
-// them back as an opt-in setting for fans of the original UC PC control
-// scheme. Not on the roadmap; just keeping the reference handy.
-
+// Default Modern movement keys (live bindings owned by src/keybinds/keybinds_core.cpp).
+// Classic 1999 keyboard-only tank controls are also owned by src/keybinds/keybinds_core.cpp.
 constexpr int ACT_FOOT_MOVE_FORWARD_KKEY = KKEY_W;
 constexpr int ACT_FOOT_MOVE_BACKWARD_KKEY = KKEY_S;
 constexpr int ACT_FOOT_MOVE_LEFT_KKEY = KKEY_A;
@@ -62,9 +68,8 @@ constexpr int ACT_FOOT_MOVE_GAXIS = GAXIS_LEFT;
 constexpr int ACT_FOOT_MOVE_X_VAXIS = VAXIS_X;
 constexpr int ACT_FOOT_MOVE_Y_VAXIS = VAXIS_Y;
 
-// Tanky-arrow legacy — kept commented here in case anyone wants to wire
-// the old PC control scheme back as an opt-in setting later. Not on the
-// roadmap.
+// Classic 1999 tank-arrow defaults — live Classic bindings now reside in
+// src/keybinds/keybinds_core.cpp (KB_CLS_MOVE_FORWARD..KB_CLS_TURN_RIGHT).
 // constexpr int ACT_FOOT_MOVE_TANK_FORWARD_KKEY  = KKEY_UP;
 // constexpr int ACT_FOOT_MOVE_TANK_BACKWARD_KKEY = KKEY_DOWN;
 // constexpr int ACT_FOOT_MOVE_TANK_TURN_LEFT_KKEY  = KKEY_LEFT;
@@ -82,6 +87,7 @@ constexpr int ACT_FOOT_MOVE_Y_VAXIS = VAXIS_Y;
 // SPRINT keeps Circle's widget-CANCEL role (back out of in-game forms).
 // JUMP: keyboard SPACE + Cross/A.
 
+// Default Modern combat/movement keys (live bindings owned by src/keybinds/keybinds_core.cpp).
 constexpr int ACT_FOOT_SPRINT_KKEY = KKEY_LEFT_SHIFT;
 constexpr int ACT_FOOT_STEALTH_KKEY = KKEY_C;
 constexpr int ACT_FOOT_USE_KKEY = KKEY_F;
@@ -97,11 +103,11 @@ constexpr int ACT_FOOT_KICK_GBTN = GBTN_R1; // DS: R1, Xbox: RB
 // input_trigger_raw(GTRIG_R2) inside get_hardware_input.
 constexpr int ACT_FOOT_PUNCH_GTRIG = GTRIG_R2;
 
-// Mouse-button bindings for combat. LMB = punch (R2 trigger equivalent),
-// RMB = kick (R1 equivalent). Read via input_mouse_btn_held in
-// get_hardware_input. Mouse events only reach input_frame after mouse
-// capture is engaged (gating in host.cpp::on_mouse_button) — so clicks
-// in menus or while alt-tabbed do not register as gameplay actions.
+// Default Modern mouse-button bindings for combat. Live bindings are owned by
+// src/keybinds/keybinds_core.cpp (KB_MOD_FOOT_PUNCH / KB_MOD_FOOT_KICK) and
+// read via KEYBINDS_modern_held in get_hardware_input. Mouse events only reach
+// input_frame after mouse capture is engaged (gating in host.cpp::on_mouse_button)
+// — so clicks in menus or while alt-tabbed do not register as gameplay actions.
 constexpr int ACT_FOOT_PUNCH_MBTN = MBTN_LEFT;
 constexpr int ACT_FOOT_KICK_MBTN = MBTN_RIGHT;
 
@@ -118,6 +124,7 @@ constexpr int ACT_FOOT_KICK_MBTN = MBTN_RIGHT;
 // в конце").
 
 constexpr int ACT_FOOT_TACTICAL_MODE_GTRIG = GTRIG_L2;
+// Default Modern key (live binding owned by src/keybinds/keybinds_core.cpp).
 constexpr int ACT_FOOT_TACTICAL_MODE_KKEY = KKEY_LEFT_CONTROL;
 
 // ---- Weapon: select-next + inventory scroll (R3 / MMB / wheel) --------------
@@ -129,16 +136,18 @@ constexpr int ACT_FOOT_TACTICAL_MODE_KKEY = KKEY_LEFT_CONTROL;
 // get_hardware_input for the car-siren / cutscene-skip / map-quit paths.
 // All read in game_tick.cpp::process_controls.
 
-constexpr int ACT_FOOT_INVENTORY_KKEY = KKEY_TAB; // legacy SELECT mask (car/map/skip)
+constexpr int ACT_FOOT_INVENTORY_KKEY = KKEY_TAB; // fixed legacy SELECT mask (car/map/skip)
 constexpr int ACT_FOOT_INVENTORY_GBTN = GBTN_R3; // DS: R3, Xbox: RSB
-constexpr int ACT_FOOT_WEAPON_SELECT_MBTN = MBTN_MIDDLE; // switch to next weapon (KBM)
+// Default Modern next-weapon bind (live binding owned by src/keybinds/keybinds_core.cpp).
+constexpr int ACT_FOOT_WEAPON_SELECT_MBTN = MBTN_MIDDLE;
 
 // ---- Weapon select: keyboard digit hotkeys + backtick melee ----------------
-// Direct weapon switch (1..4) + ` (backtick, the key left of "1") = melee toggle
-// (put a gun away / cycle fist ↔ bat ↔ knife, like D-pad down). Backtick was
-// chosen over Tab because it sits right by the digit row, so the player can find
-// it by feel. Read in game_tick.cpp::process_controls. Rarely-used items
-// (explosives etc.) have no hotkey — reach them via the wheel/R3 scroll.
+// Default Modern direct weapon switch keys (1..4) + ` (backtick, the key left
+// of "1") = melee toggle (put a gun away / cycle fist ↔ bat ↔ knife, like D-pad
+// down). Live bindings are owned by src/keybinds/keybinds_core.cpp
+// (KB_MOD_FOOT_WEAPON_*) and queried in game_tick.cpp::process_controls.
+// Rarely-used items (explosives etc.) have no hotkey — reach them via the
+// wheel/R3 scroll (or Classic Inventory cycle in Classic mode).
 
 constexpr int ACT_FOOT_WEAPON_PISTOL_KKEY = KKEY_1;
 constexpr int ACT_FOOT_WEAPON_AK47_KKEY = KKEY_2;
@@ -159,12 +168,11 @@ constexpr int ACT_FOOT_WEAPON_SHOTGUN_GBTN = GBTN_DPAD_RIGHT;
 constexpr int ACT_FOOT_WEAPON_MELEE_CYCLE_GBTN = GBTN_DPAD_DOWN;
 // Grenade = ↑ + → pressed together (no dedicated button — combines the two).
 
-// ---- Camera toggle (gamepad-only) ------------------------------------------
-// Gamepad L1 sets INPUT_MASK_CAMERA (cycle next camera mode). Keyboard
-// equivalents were removed when the new WASD + mouse layout took over —
-// mouse handles look, so keyboard camera rotation / snap-behind bindings
-// (F5/F6/F7/End/Del/PgDn) are gone. See
-// archive/new_game_devlog/input_system/keyboard_mouse_layout.md.
+// ---- Camera toggle (gamepad-only in Modern mode) ---------------------------
+// Gamepad L1 sets INPUT_MASK_CAMERA (cycle next camera mode). In Modern KBM
+// mode the mouse handles free camera look; in Classic 1999 KBM mode the
+// rebindable camera keys (End/Del/PgDn/F5/F6/F7) are owned by
+// src/keybinds/keybinds_core.cpp.
 
 constexpr int ACT_FOOT_CAM_TOGGLE_GBTN = GBTN_L1; // DS: L1, Xbox: LB
 
@@ -191,6 +199,7 @@ constexpr int ACT_FOOT_CAMERA_LOOK_GAXIS = GAXIS_RIGHT;
 // here — reserved for weapon switching.)
 
 constexpr int ACT_FOOT_AIM_GBTN = GBTN_L1;
+// Default Modern key (live binding owned by src/keybinds/keybinds_core.cpp).
 constexpr int ACT_FOOT_AIM_KKEY = KKEY_E;
 
 // In the zoom/look pose the RIGHT stick steers look yaw / pitch. The LEFT stick

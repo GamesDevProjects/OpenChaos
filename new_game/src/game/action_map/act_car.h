@@ -9,18 +9,25 @@
 // ESC → open pause menu lives in act_menu.h (ACT_MENU_TOGGLE_PAUSE_*) — same
 // key in both foot and car, owned by menu context.
 //
-// Steering reads the virtual movement-intent X axis (the same packed word that
-// foot movement uses) via input_virtual_axis(input, ACT_CAR_STEER_VAXIS) in
-// apply_button_input_car — see ACT_CAR_STEER_VAXIS below. The discrete
-// INPUT_MASK_LEFT / RIGHT bits gate it (no deflection → centred). Accelerate /
-// brake / reverse are read DIRECTLY from their KKEY / GBTN constants below
-// (input_key_held / input_btn_held in apply_button_input_car) — see the
-// per-control comment further down.
+// Gamepad steering reads the virtual movement-intent X axis via
+// input_virtual_axis(input, ACT_CAR_STEER_VAXIS) in apply_button_input_car —
+// see ACT_CAR_STEER_VAXIS below. Gamepad accelerate / brake / reverse are read
+// directly from their GBTN / GTRIG constants below, while KBM vehicle bindings
+// (including decoupled steering) are owned by src/keybinds/keybinds_core.cpp.
 //
 // Naming rules, prefix table, suffix table → see
 //   archive/new_game_devlog/input_system/action_map/rules.md
 // Step plan (this header is populated in step 3c.6) → see
 //   archive/new_game_devlog/input_system/action_map/plan.md
+//
+// NOTE (rebindable KBM controls): live KBM vehicle bindings — Modern
+// (KB_MOD_CAR_*, including decoupled KBM car steering independent from on-foot
+// movement) and Classic 1999 (KB_CLS_*) — are now owned by
+//   new_game/src/keybinds/keybinds_core.cpp.
+// The rebindable ACT_CAR_*_KKEY constants below (ACCEL, BRAKE, REVERSE, SIREN)
+// are kept as Modern default reference constants only — changing them does not
+// change live gameplay bindings. ACT_CAR_OPEN_DEV_CONSOLE_KKEY (fixed F9) and
+// all gamepad/virtual-axis constants (*_GBTN, *_GTRIG, *_VAXIS) remain live.
 //
 // Device codes used as values (KKEY_*, GBTN_*, ...) live in
 //   new_game/src/game/action_map/input_codes.h
@@ -35,10 +42,10 @@
 //   Brake   — keyboard Space / gamepad L1 (LB)   — hard-brake, never reverses
 //   Reverse — keyboard S     / gamepad L2 (LT)   — drive backwards
 //
-// Both gamepad (R2/L1/L2) and keyboard (W/Space/S) are read DIRECTLY via
-// input_btn_held / input_key_held in apply_button_input_car using the GBTN /
-// KKEY constants below. (Keyboard can't go through the WASD analog-stick bits:
-// W and S are opposite ends of the same axis and would cancel when both held.)
+// Gamepad pedals (R2/L1/L2) are read directly via input_btn_held /
+// input_trigger_raw using the GBTN / GTRIG constants below; KBM pedals are
+// read via KEYBINDS_* from src/keybinds/keybinds_core.cpp (separate from the
+// WASD movement axis so gas and reverse never cancel each other).
 //
 // Priority (resolved in vehicle.cpp::pedals): brake > reverse > gas.
 
@@ -51,9 +58,9 @@ constexpr int ACT_CAR_REVERSE_GBTN = GBTN_L2_DIGITAL; // DS: L2, Xbox: LT (digit
 // bumper) has no analog axis; reverse drives at a fixed rate (no analog).
 constexpr int ACT_CAR_ACCEL_GTRIG = GTRIG_R2;
 
-// Read directly in apply_button_input_car (input_key_held) — W and S are
-// opposite ends of the WASD analog axis, so they can't go through the stick
-// bits (they'd cancel); they're read as individual keys.
+// Default Modern vehicle pedal keys (live KBM bindings — both Modern and
+// Classic 1999 — are owned by src/keybinds/keybinds_core.cpp and queried via
+// KEYBINDS_* in apply_button_input_car).
 constexpr int ACT_CAR_ACCEL_KKEY = KKEY_W; // gas
 constexpr int ACT_CAR_BRAKE_KKEY = KKEY_SPACE; // brake
 constexpr int ACT_CAR_REVERSE_KKEY = KKEY_S; // reverse
@@ -61,21 +68,25 @@ constexpr int ACT_CAR_REVERSE_KKEY = KKEY_S; // reverse
 // ---- Siren toggle ----------------------------------------------------------
 // Toggles siren / lights in apply_button_input_car. Edge-triggered via
 // input_frame's sticky press_pending (level signals would re-fire every
-// physics tick while held). Keyboard E direct read; gamepad Triangle (Y)
-// direct read. Triangle is no longer the menu-cancel button (moved to
-// Circle) but the drain logic in process_hardware_level_input_for_player
-// still drains its press_pending while not driving so an on-foot Triangle
-// press doesn't leak into the first car-entry tick.
+// physics tick while held). Live KBM binding is owned by
+// src/keybinds/keybinds_core.cpp (KB_MOD_CAR_SIREN / KB_CLS_JUMP); gamepad
+// Triangle (Y) reads ACT_CAR_SIREN_GBTN directly. Triangle is no longer the
+// menu-cancel button (moved to Circle) but the drain logic in
+// process_hardware_level_input_for_player still drains its press_pending while
+// not driving so an on-foot Triangle press doesn't leak into the first
+// car-entry tick.
 
+// Default Modern key (live binding owned by src/keybinds/keybinds_core.cpp).
 constexpr int ACT_CAR_SIREN_KKEY = KKEY_E;
 constexpr int ACT_CAR_SIREN_GBTN = GBTN_NORTH; // DS: Triangle, Xbox: Y
 
 // ---- Steering (virtual movement-intent X axis) -----------------------------
-// Car steering reads the horizontal component of the unified movement-intent
-// vector (same packed word as on-foot movement) via
-// input_virtual_axis(input, ACT_CAR_STEER_VAXIS) in steering_wheel /
-// apply_button_input_car. Device-agnostic: fed by the gamepad left stick or
-// keyboard A/D. See VAXIS_* in input_codes.h.
+// Gamepad car steering reads the horizontal component of the unified
+// movement-intent vector via input_virtual_axis(input, ACT_CAR_STEER_VAXIS) in
+// steering_wheel / apply_button_input_car. KBM car steering is decoupled from
+// on-foot movement and read via KEYBINDS_modern_held(KB_MOD_CAR_STEER_LEFT /
+// RIGHT) in Modern mode, or KEYBINDS_classic_held(KB_CLS_TURN_LEFT / RIGHT) in
+// Classic mode. See VAXIS_* in input_codes.h.
 
 constexpr int ACT_CAR_STEER_VAXIS = VAXIS_X;
 

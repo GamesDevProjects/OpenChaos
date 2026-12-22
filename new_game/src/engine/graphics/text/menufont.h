@@ -43,20 +43,21 @@ void MENUFONT_Load(CBYTE* fn, SLONG page, CBYTE* fontlist);
 
 // OpenChaos addition: builds a license-clean ENGLISH replacement atlas for the
 // menu font into the given texture slot, with glyphs rasterised from the
-// embedded public-domain font8x8 in our own grid. Lets our always-English menu
-// text (the help screens) survive when the game's menu font atlas (olyfont2.tga)
-// is overwritten by an unofficial localisation. alt_page is the POLY page that
-// binds that texture (POLY_PAGE_MENUFONT_ALT). Renders all-caps (lowercase maps
-// to the uppercase glyph) to match the game menu font's look. Call once at
-// startup; activate per-draw via MENUFONT_AltScope.
+// embedded public-domain font8x8 in our own grid. Lets our own menu text
+// (Settings, Achievements, quicksave notices, etc.) survive when the game's menu
+// font atlas (olyfont2.tga) is overwritten by an unofficial localisation.
+// alt_page is the POLY page that binds that texture (POLY_PAGE_MENUFONT_ALT).
+// Renders all-caps (lowercase maps to the uppercase glyph) to match the game
+// menu font's look. Call once at startup; activate per-draw via MENUFONT_AltScope.
 void MENUFONT_build_alt_atlas(SLONG alt_texture_slot, SLONG alt_page);
 
 // RAII: temporarily redirect the live menu font (FontInfo glyph table + FontPage)
 // to the license-clean English replacement atlas built by MENUFONT_build_alt_atlas,
 // so the existing MENUFONT draw path renders our text from that atlas instead of
-// the game's. Restores the game font on scope exit. Wrap the help-screen MENUFONT
-// calls in one of these. (Mirrors the FONT2D alt-page swap, but the menu font
-// draws through globals rather than a page parameter, so we swap the globals.)
+// the game's. Restores the game font on scope exit. Wrap OpenChaos's own MENUFONT
+// calls (Settings, Achievements, quicksave notices, etc.) in one of these.
+// (Mirrors the FONT2D alt-page swap, but the menu font draws through globals
+// rather than a page parameter, so we swap the globals.)
 // OpenChaos addition.
 struct MENUFONT_AltScope {
     MENUFONT_AltScope();

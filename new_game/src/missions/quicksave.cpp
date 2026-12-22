@@ -3029,7 +3029,7 @@ void QUICKSAVE_menu_hook(UBYTE* row, QS_MenuKind kind)
     }
     s_menu_kind = kind;
     if (!row) {
-        // NONE, SURE, WON, HELP_*: the table and the transient state stay as they are
+        // NONE, SURE, WON, ACHIEVEMENTS, SETTINGS: the table and transient state stay as they are
         // (SURE must keep s_warn_pending). Called with NONE at startup, before any level.
         return;
     }

@@ -15,21 +15,34 @@ Key features:
   Pause Menu > Settings) with 5 tabs (Video, Graphics, Controls, Audio, Game):
   live Field of View (0.75x-1.40x), optional Ultrawide aspect unlock (removes
   18:9 cap), FPS limit (30-300 or Unlimited), Render Scale, VSync, FXAA, CRT
-  effect, 11 Graphics detail toggles, Mouse/Gamepad sensitivity, Y-invert and
-  stick deadzones, live Audio volumes (SFX, Ambient, Music), plus staged
-  Apply & Restart in the Main Menu for 4 Display Modes on Windows (Borderless,
-  Borderless (Live) for screenshots & live capture, Fullscreen, Windowed),
-  independent Resolution (hardware modes in Fullscreen, hardware modes +
-  presets in Windowed), and Language.
+  effect, 11 Graphics detail toggles, Control Scheme (Modern / Classic 1999),
+  Key Bindings, Mouse/Gamepad sensitivity, Y-invert and stick deadzones, live
+  Audio volumes (SFX, Ambient, Music), Game > About screen (version info and
+  clickable project/source links), plus staged Apply & Restart in the Main
+  Menu for 4 Display Modes on Windows (Borderless, Borderless (Live) for
+  screenshots & live capture, Fullscreen, Windowed), independent Resolution
+  (hardware modes in Fullscreen, hardware modes + presets in Windowed), and
+  Language.
   Config file: %APPDATA%\OpenChaos\OpenChaos.config.json
   Tip (Win11 + NVIDIA): pick "Borderless (Live)" for live OS PrintScreen /
   Snipping Tool / Discord capture without changing driver settings, or keep
   clean "Borderless" and set "Vulkan/OpenGL present method" to "Prefer layered
   on DXGI Swapchain" in NVIDIA Control Panel.
-- Native in-game Achievements system (39 curated gameplay and campaign secret
-  achievements with custom Field Manual / PS Magazine icons, unlock chime,
-  bottom-right unlock toast, Main Menu and Pause Menu browser with Current
-  Mission filter, quicksave support, and cheat protection)
+- Key Rebinding & Authentic Classic 1999 Controls (Settings > Controls >
+  Key Bindings, 3-column screen with read-only Xbox/PlayStation icons that
+  replaces the removed Pause Menu Help screen): live rebinding of 24 Modern
+  KBM actions (18 On-Foot + 6 independent In-Vehicle actions with decoupled
+  vehicle steering, Mouse 4/5 and ISO <>| key support, context-scoped swap,
+  and Reset to Defaults) plus an authentic 1999 PC Classic mode with 16
+  rebindable keyboard keys (including F5/F6/F7 camera presets), tank movement,
+  auto-follow camera, unified Action button, 1st-person arrow look, body-cone
+  melee targeting, Enter inventory cycle, digital car steering, and combined
+  brake-to-reverse pedal, with seamless gamepad hot-switching
+- Native in-game Achievements system (41 curated gameplay and campaign secret
+  achievements — including Bench Sit and Flying Kick — with custom Field
+  Manual / PS Magazine icons, unlock chime, bottom-right unlock toast, Main
+  Menu and Pause Menu browser with Current Mission filter, quicksave support,
+  and cheat protection)
 - Extra Mission & custom campaign pack selector (main menu), supporting both
   pack.json manifests and drop-in native .sty storyboard campaigns (Darcis
   Shield format, played on the Union City district map with clean briefings,
@@ -81,9 +94,11 @@ folder, but most likely there won't be any problems even if you leave them.
 Controls
 --------
 
-- Keyboard
-- Xbox controller (XInput)
-- DualSense controller (PS5)
+- Keyboard & Mouse: Modern WASD + Mouse (24 rebindable actions, Mouse 1-5) or
+  Classic 1999 keyboard-only tank controls (16 rebindable keys) via
+  Settings > Controls
+- Xbox controller (XInput, modern analog controls with instant hot-switch)
+- DualSense controller (PS5, modern analog controls with instant hot-switch)
 
 Issues
 ------
