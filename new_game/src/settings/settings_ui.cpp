@@ -177,15 +177,20 @@ constexpr int KB_CAPTURE_SCANCODE_MIN = 1;
 constexpr int KB_CAPTURE_SCANCODE_MAX = 255;
 
 // Key Bindings sub-view layout (shares outer BOX_X1..BOX_X2 frame)
-constexpr SLONG KB_HDR_TEXT_Y = static_cast<SLONG>(TABS_Y1) + TAB_TEXT_Y_OFFSET;
-constexpr SLONG KB_HDR_LEFT_MAX_PX = 276;
-constexpr SLONG KB_HDR_RIGHT_MAX_PX = 282;
-constexpr SLONG KB_HDR_MIN_SCALE = 176;
-
 constexpr float KB_COL_HDR_Y1 = LIST_Y1;
 constexpr float KB_COL_HDR_Y2 = LIST_Y1 + 22.0f;
 constexpr SLONG KB_COL_HDR_TEXT_Y = static_cast<SLONG>(KB_COL_HDR_Y1) + 4;
 constexpr SLONG KB_COL_HDR_SCALE = 216;
+
+constexpr SLONG KB_HDR_TEXT_Y = static_cast<SLONG>(TABS_Y1) + TAB_TEXT_Y_OFFSET;
+constexpr SLONG KB_HDR_TOTAL_MAX_PX = ROW_VALUE_RIGHT_X - ROW_LABEL_X;
+constexpr SLONG KB_HDR_MIN_GAP_PX = 16; // guaranteed horizontal gap between title and Classic gamepad note
+constexpr SLONG KB_HDR_USABLE_PAIR_PX = KB_HDR_TOTAL_MAX_PX - KB_HDR_MIN_GAP_PX;
+constexpr SLONG KB_HDR_TITLE_BUDGET_PX = 290; // max title share when Classic gamepad note is also shown
+constexpr SLONG KB_HDR_NOTE_MIN_BUDGET_PX = KB_HDR_USABLE_PAIR_PX - KB_HDR_TITLE_BUDGET_PX;
+constexpr SLONG KB_HDR_TITLE_MIN_SCALE = 176;
+constexpr SLONG KB_HDR_NOTE_BASE_SCALE = KB_COL_HDR_SCALE;
+constexpr SLONG KB_HDR_NOTE_MIN_SCALE = FOOTER_MIN_SCALE; // allows longer localized notes to fit without overlap
 
 constexpr int KB_LIST_VISIBLE_ROWS = 8;
 constexpr float KB_ROW_Y0 = KB_COL_HDR_Y2 + 4.0f;
@@ -200,14 +205,16 @@ constexpr float KB_SCROLL_TRACK_Y1 = KB_SCROLL_ARROW_TOP_Y1 + SCROLL_ARROW_H + S
 constexpr float KB_SCROLL_TRACK_Y2 = KB_SCROLL_ARROW_BOT_Y2 - SCROLL_ARROW_H - SCROLL_ARROW_TRACK_GAP;
 
 constexpr SLONG KB_COL_ACTION_X = ROW_LABEL_X;
-constexpr SLONG KB_COL_ACTION_MAX_PX = 270;
-constexpr float KB_PILL_X1 = 320.0f;
-constexpr float KB_PILL_X2 = 480.0f;
+constexpr float KB_PILL_X1 = 344.0f; // leaves full width for "Action (Use / Sprint / Crouch)" + gap
+constexpr float KB_PILL_X2 = 492.0f; // 148 px pill fits key/mouse labels and "PRESS KEY..." cleanly
+constexpr SLONG KB_COL_ACTION_GAP_PX = 12; // visual spacing between action label and Key/Mouse pill
+constexpr SLONG KB_COL_ACTION_MAX_PX = static_cast<SLONG>(KB_PILL_X1) - KB_COL_ACTION_X - KB_COL_ACTION_GAP_PX;
+constexpr SLONG KB_COL_ACTION_MIN_SCALE = 192; // gentle auto-scale floor for long localized action labels
 constexpr float KB_PILL_INSET_Y = 2.0f;
 constexpr SLONG KB_COL_KBM_CX = static_cast<SLONG>((KB_PILL_X1 + KB_PILL_X2) * 0.5f);
 constexpr SLONG KB_PILL_TEXT_MAX_PX = static_cast<SLONG>(KB_PILL_X2 - KB_PILL_X1) - 12;
 constexpr SLONG KB_PILL_MIN_SCALE = 176;
-constexpr SLONG KB_COL_GP_CX = 544;
+constexpr SLONG KB_COL_GP_CX = static_cast<SLONG>((KB_PILL_X2 + ROW_HL_RIGHT_SCROLL_X) * 0.5f);
 constexpr float KB_GLYPH_SINGLE_H = 20.0f;
 constexpr float KB_GLYPH_CHORD_H = 19.0f;
 constexpr float KB_GLYPH_CHORD_GAP = 3.0f;
@@ -465,13 +472,30 @@ void draw_shadow_centred(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fa
     FONT2D_DrawStringCentred(s, x, y, rgb, scale, POLY_PAGE_FONT2D, fade);
 }
 
+SLONG measure_text_px_scaled(const char* text, SLONG scale)
+{
+    if (!text)
+        return 0;
+    SLONG w = 0;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text); *p; ++p) {
+        w += (FONT2D_GetLetterWidth(static_cast<CBYTE>(*p)) * scale) >> FONT_SCALE_SHIFT;
+    }
+    return w;
+}
+
+SLONG measure_text_px(const std::string& s)
+{
+    return measure_text_px_scaled(s.c_str(), SMALL_FONT_SCALE);
+}
+
 void draw_shadow_right_scaled(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade, SLONG scale)
 {
     if (!text || !text[0])
         return;
-    CBYTE* s = const_cast<CBYTE*>(text);
-    FONT2D_DrawStringRightJustifyNoWrap(s, x + 1, y + 1, COL_SHADOW, scale, POLY_PAGE_FONT2D, fade);
-    FONT2D_DrawStringRightJustifyNoWrap(s, x, y, rgb, scale, POLY_PAGE_FONT2D, fade);
+    // Measure at the target scale directly: FONT2D_DrawStringRightJustifyNoWrap
+    // subtracts unscaled glyph widths, shifting scaled text too far left.
+    const SLONG text_w = measure_text_px_scaled(text, scale);
+    draw_shadow_text(text, x - text_w, y, rgb, fade, scale);
 }
 
 void draw_shadow_right(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
@@ -489,22 +513,6 @@ void draw_scroll_arrow(float cx, float y_top, bool point_up, ULONG argb)
         PANEL_draw_quad(cx - hw, y1, cx + hw, y1 + SCROLL_ARROW_STEP_H,
             POLY_PAGE_COLOUR_ALPHA, argb);
     }
-}
-
-SLONG measure_text_px_scaled(const char* text, SLONG scale)
-{
-    if (!text)
-        return 0;
-    SLONG w = 0;
-    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text); *p; ++p) {
-        w += (FONT2D_GetLetterWidth(static_cast<CBYTE>(*p)) * scale) >> FONT_SCALE_SHIFT;
-    }
-    return w;
-}
-
-SLONG measure_text_px(const std::string& s)
-{
-    return measure_text_px_scaled(s.c_str(), SMALL_FONT_SCALE);
 }
 
 SLONG fit_font_scale(const char* text, SLONG max_px, SLONG base_scale, SLONG min_scale)
@@ -2413,15 +2421,25 @@ void render_keybinds_subview(float alpha_factor, bool in_pause)
     const char* hdr_title = is_classic
         ? LOC_own("KEY BINDINGS: CLASSIC (1999)")
         : LOC_own("KEY BINDINGS: MODERN");
-    const SLONG hdr_scale = fit_font_scale(hdr_title, KB_HDR_LEFT_MAX_PX, SMALL_FONT_SCALE, KB_HDR_MIN_SCALE);
-    const std::string hdr_fit = truncate_to_px_scaled(hdr_title, KB_HDR_LEFT_MAX_PX, hdr_scale);
+    const char* gp_note = is_classic ? LOC_own("Gamepad always uses Modern controls") : nullptr;
+
+    SLONG hdr_max_px = KB_HDR_TOTAL_MAX_PX;
+    if (is_classic) {
+        const SLONG note_base_w = measure_text_px_scaled(gp_note, KB_HDR_NOTE_BASE_SCALE);
+        const SLONG reserved_for_note = std::min(note_base_w, KB_HDR_NOTE_MIN_BUDGET_PX);
+        hdr_max_px = std::max<SLONG>(0, KB_HDR_USABLE_PAIR_PX - reserved_for_note);
+    }
+
+    const SLONG hdr_scale = fit_font_scale(hdr_title, hdr_max_px, SMALL_FONT_SCALE, KB_HDR_TITLE_MIN_SCALE);
+    const std::string hdr_fit = truncate_to_px_scaled(hdr_title, hdr_max_px, hdr_scale);
     draw_shadow_text(hdr_fit.c_str(), ROW_LABEL_X, KB_HDR_TEXT_Y + scaled_text_y_adjust(hdr_scale),
         COL_GOLD, text_fade, hdr_scale);
 
     if (is_classic) {
-        const char* gp_note = LOC_own("Gamepad always uses Modern controls");
-        const SLONG note_scale = fit_font_scale(gp_note, KB_HDR_RIGHT_MAX_PX, KB_COL_HDR_SCALE, KB_HDR_MIN_SCALE);
-        const std::string note_fit = truncate_to_px_scaled(gp_note, KB_HDR_RIGHT_MAX_PX, note_scale);
+        const SLONG hdr_actual_w = measure_text_px_scaled(hdr_fit.c_str(), hdr_scale);
+        const SLONG note_max_px = std::max<SLONG>(0, KB_HDR_USABLE_PAIR_PX - hdr_actual_w);
+        const SLONG note_scale = fit_font_scale(gp_note, note_max_px, KB_HDR_NOTE_BASE_SCALE, KB_HDR_NOTE_MIN_SCALE);
+        const std::string note_fit = truncate_to_px_scaled(gp_note, note_max_px, note_scale);
         draw_shadow_right_scaled(note_fit.c_str(), ROW_VALUE_RIGHT_X,
             KB_HDR_TEXT_Y + scaled_text_y_adjust(note_scale), COL_DIM, text_fade, note_scale);
     }
@@ -2450,9 +2468,10 @@ void render_keybinds_subview(float alpha_factor, bool in_pause)
             const char* act_lbl = is_classic
                 ? KEYBINDS_classic_label(static_cast<ClassicAction>(row.value))
                 : KEYBINDS_modern_label(static_cast<ModernAction>(row.value));
-            const std::string lbl_fit = truncate_to_px(act_lbl, KB_COL_ACTION_MAX_PX);
-            draw_shadow_text(lbl_fit.c_str(), KB_COL_ACTION_X, text_y,
-                is_sel ? COL_WHITE : COL_NORMAL, text_fade);
+            const SLONG lbl_scale = fit_font_scale(act_lbl, KB_COL_ACTION_MAX_PX, SMALL_FONT_SCALE, KB_COL_ACTION_MIN_SCALE);
+            const std::string lbl_fit = truncate_to_px_scaled(act_lbl, KB_COL_ACTION_MAX_PX, lbl_scale);
+            draw_shadow_text(lbl_fit.c_str(), KB_COL_ACTION_X, text_y + scaled_text_y_adjust(lbl_scale),
+                is_sel ? COL_WHITE : COL_NORMAL, text_fade, lbl_scale);
 
             // Key / Mouse pill text
             const KbmBind bind = is_classic
