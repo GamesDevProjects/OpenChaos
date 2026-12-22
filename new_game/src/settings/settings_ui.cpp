@@ -10,7 +10,6 @@
 
 #include "assets/sound_id.h"
 #include "engine/audio/mfx.h"
-#include "engine/graphics/pipeline/draw2d.h"
 #include "engine/graphics/pipeline/poly.h"
 #include "engine/graphics/pipeline/polypage.h"
 #include "engine/graphics/text/font2d.h"
@@ -84,12 +83,30 @@ constexpr SLONG ROW_TEXT_Y_OFFSET = 6;
 constexpr SLONG ROW_LABEL_MAX_PX = 270;
 constexpr SLONG ROW_RESTART_TAG_GAP_PX = 10;
 
-// Scroll indicator triangles
-constexpr SLONG SCROLL_TRI_HALF_W = 6;
-constexpr SLONG SCROLL_UP_TIP_Y = 112;
-constexpr SLONG SCROLL_UP_BASE_Y = 117;
-constexpr SLONG SCROLL_DN_TIP_Y = 378;
-constexpr SLONG SCROLL_DN_BASE_Y = 373;
+// Scrollbar track, proportional thumb, and up/down chevron indicators
+// (drawn with PANEL_draw_quad on POLY_PAGE_COLOUR_ALPHA along the right edge
+// of the list box; active only when total rows exceed LIST_VISIBLE_ROWS).
+constexpr float SCROLLBAR_W = 6.0f;
+constexpr float SCROLLBAR_MARGIN_RIGHT = 6.0f;
+constexpr float SCROLLBAR_GAP_X = 4.0f;
+constexpr float SCROLLBAR_X2 = BOX_X2 - SCROLLBAR_MARGIN_RIGHT;
+constexpr float SCROLLBAR_X1 = SCROLLBAR_X2 - SCROLLBAR_W;
+constexpr float SCROLLBAR_CENTRE_X = (SCROLLBAR_X1 + SCROLLBAR_X2) * 0.5f;
+constexpr float ROW_HL_RIGHT_SCROLL_X = SCROLLBAR_X1 - SCROLLBAR_GAP_X;
+constexpr SLONG ROW_VALUE_RIGHT_PAD_PX = 10; // matches BOX_X2 - BOX_PAD_X - ROW_VALUE_RIGHT_X
+constexpr SLONG ROW_VALUE_RIGHT_SCROLL_X = static_cast<SLONG>(ROW_HL_RIGHT_SCROLL_X) - ROW_VALUE_RIGHT_PAD_PX;
+
+constexpr int SCROLL_ARROW_STEPS = 3;
+constexpr float SCROLL_ARROW_STEP_H = 2.0f;
+constexpr float SCROLL_ARROW_HALF_WIDTHS[SCROLL_ARROW_STEPS] = { 1.0f, 2.5f, 4.0f };
+constexpr float SCROLL_ARROW_TOP_Y1 = LIST_ROW_Y0;
+constexpr float SCROLL_ARROW_BOT_Y2 = LIST_ROW_Y0
+    + static_cast<float>(LIST_VISIBLE_ROWS - 1) * LIST_ROW_PITCH + LIST_ROW_H;
+constexpr float SCROLL_ARROW_H = static_cast<float>(SCROLL_ARROW_STEPS) * SCROLL_ARROW_STEP_H;
+constexpr float SCROLL_ARROW_TRACK_GAP = 4.0f;
+constexpr float SCROLLBAR_TRACK_Y1 = SCROLL_ARROW_TOP_Y1 + SCROLL_ARROW_H + SCROLL_ARROW_TRACK_GAP;
+constexpr float SCROLLBAR_TRACK_Y2 = SCROLL_ARROW_BOT_Y2 - SCROLL_ARROW_H - SCROLL_ARROW_TRACK_GAP;
+constexpr float SCROLLBAR_MIN_THUMB_H = 24.0f;
 
 // Inline slider bar (for Render Scale, FOV, Sensitivity, Deadzones, Volumes)
 constexpr float SLIDER_X1 = 398.0f;
@@ -109,14 +126,22 @@ constexpr float PENDING_BAR_Y1 = INFO_Y1 + 2.0f;
 constexpr float PENDING_BAR_Y2 = INFO_Y1 + 23.0f;
 constexpr SLONG PENDING_TEXT_Y = static_cast<SLONG>(PENDING_BAR_Y1) + 4;
 constexpr SLONG PENDING_HINT_Y = static_cast<SLONG>(INFO_Y1) + 28;
-constexpr float APPLY_BTN_X1 = 466.0f;
 constexpr float APPLY_BTN_X2 = BOX_X2 - 6.0f;
-constexpr SLONG APPLY_BTN_CENTRE_X = static_cast<SLONG>((APPLY_BTN_X1 + APPLY_BTN_X2) * 0.5f);
-constexpr SLONG PENDING_MSG_MAX_PX = static_cast<SLONG>(APPLY_BTN_X1) - INFO_TEXT_X - 8;
-constexpr SLONG APPLY_BTN_TEXT_MAX_PX = static_cast<SLONG>(APPLY_BTN_X2 - APPLY_BTN_X1) - 8;
+constexpr float APPLY_BTN_MIN_W = 196.0f; // fits "Apply & Restart" with generous padding
+constexpr float APPLY_BTN_MAX_W = 240.0f; // room for longer translations without crowding left notice
+constexpr float APPLY_BTN_PAD_X = 14.0f;
+constexpr SLONG PENDING_BAR_GAP_PX = 12;
+constexpr SLONG PENDING_MIN_FONT_SCALE = 184;
 
-// Footer controls legend
+// Footer controls legend & dynamic text scaling
 constexpr SLONG FOOTER_Y = 442;
+constexpr SLONG FOOTER_MARGIN_X = 8; // keep centred footer cleanly inside BOX_X1..BOX_X2
+constexpr SLONG FOOTER_MAX_W = static_cast<SLONG>(BOX_X2 - BOX_X1) - FOOTER_MARGIN_X * 2;
+constexpr SLONG FOOTER_BASE_SCALE = 208; // ~81% of SMALL_FONT_SCALE so normal & pending footers match cleanly
+constexpr SLONG FOOTER_MIN_SCALE = 144;
+constexpr SLONG FONT_SCALE_SHIFT = 8;
+constexpr SLONG FONT_SCALE_STEP = 4;
+constexpr SLONG FONT_QUAD_BOTTOM_PX = 15; // matches FONT2D_DrawLetter quad bottom (15 * scale >> 8)
 
 // Confirmation modal (Apply & Restart vs Discard & Back)
 constexpr float MODAL_X1 = 110.0f;
@@ -163,6 +188,10 @@ constexpr ULONG BG_ROW_SEL_DISABLED = 0x58242C36u;
 constexpr ULONG BG_SLIDER_TRACK = 0x961C2634u;
 constexpr ULONG BG_SLIDER_FILL = 0xE03AA8D8u;
 constexpr ULONG BG_SLIDER_FILL_SEL = 0xF055CCFFu;
+constexpr ULONG BG_SCROLL_TRACK = 0xB8202E40u;
+constexpr ULONG BG_SCROLL_THUMB = 0xE84CC0F0u;
+constexpr ULONG BG_SCROLL_ARROW_ACTIVE = 0xF0FFE088u;
+constexpr ULONG BG_SCROLL_ARROW_DIM = 0x604A5A6Eu;
 constexpr ULONG BG_PENDING_BAR = 0x90483810u;
 constexpr ULONG BG_APPLY_BTN = 0xB8705418u;
 constexpr ULONG BG_APPLY_BTN_FOCUS = 0xE8A87B1Cu;
@@ -281,22 +310,22 @@ ULONG scale_alpha(ULONG argb, float factor)
     return (a << 24) | (argb & 0x00FFFFFFu);
 }
 
-void draw_shadow_text(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
+void draw_shadow_text(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade, SLONG scale = SMALL_FONT_SCALE)
 {
     if (!text || !text[0])
         return;
     CBYTE* s = const_cast<CBYTE*>(text);
-    FONT2D_DrawString(s, x + 1, y + 1, COL_SHADOW, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
-    FONT2D_DrawString(s, x, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawString(s, x + 1, y + 1, COL_SHADOW, scale, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawString(s, x, y, rgb, scale, POLY_PAGE_FONT2D, fade);
 }
 
-void draw_shadow_centred(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
+void draw_shadow_centred(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade, SLONG scale = SMALL_FONT_SCALE)
 {
     if (!text || !text[0])
         return;
     CBYTE* s = const_cast<CBYTE*>(text);
-    FONT2D_DrawStringCentred(s, x + 1, y + 1, COL_SHADOW, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
-    FONT2D_DrawStringCentred(s, x, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawStringCentred(s, x + 1, y + 1, COL_SHADOW, scale, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawStringCentred(s, x, y, rgb, scale, POLY_PAGE_FONT2D, fade);
 }
 
 void draw_shadow_right(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
@@ -308,23 +337,65 @@ void draw_shadow_right(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade
     FONT2D_DrawStringRightJustifyNoWrap(s, x, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
 }
 
-SLONG measure_text_px(const std::string& s)
+void draw_scroll_arrow(float cx, float y_top, bool point_up, ULONG argb)
 {
+    for (int i = 0; i < SCROLL_ARROW_STEPS; ++i) {
+        const float hw = point_up
+            ? SCROLL_ARROW_HALF_WIDTHS[i]
+            : SCROLL_ARROW_HALF_WIDTHS[SCROLL_ARROW_STEPS - 1 - i];
+        const float y1 = y_top + static_cast<float>(i) * SCROLL_ARROW_STEP_H;
+        PANEL_draw_quad(cx - hw, y1, cx + hw, y1 + SCROLL_ARROW_STEP_H,
+            POLY_PAGE_COLOUR_ALPHA, argb);
+    }
+}
+
+SLONG measure_text_px_scaled(const char* text, SLONG scale)
+{
+    if (!text)
+        return 0;
     SLONG w = 0;
-    for (unsigned char c : s) {
-        w += FONT2D_GetLetterWidth(static_cast<CBYTE>(c));
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text); *p; ++p) {
+        w += (FONT2D_GetLetterWidth(static_cast<CBYTE>(*p)) * scale) >> FONT_SCALE_SHIFT;
     }
     return w;
 }
 
-std::string truncate_to_px(const std::string& s, SLONG max_px)
+SLONG measure_text_px(const std::string& s)
+{
+    return measure_text_px_scaled(s.c_str(), SMALL_FONT_SCALE);
+}
+
+SLONG fit_font_scale(const char* text, SLONG max_px, SLONG base_scale, SLONG min_scale)
+{
+    if (!text || !text[0] || max_px <= 0)
+        return base_scale;
+    const SLONG base_w = measure_text_px_scaled(text, base_scale);
+    if (base_w <= max_px)
+        return base_scale;
+
+    SLONG scale = static_cast<SLONG>((static_cast<long long>(base_scale) * max_px) / base_w);
+    scale = std::clamp(scale, min_scale, base_scale);
+    while (scale > min_scale && measure_text_px_scaled(text, scale) > max_px) {
+        scale = std::max(min_scale, scale - FONT_SCALE_STEP);
+    }
+    return scale;
+}
+
+SLONG scaled_text_y_adjust(SLONG scale)
+{
+    const SLONG full_h = (FONT_QUAD_BOTTOM_PX * SMALL_FONT_SCALE) >> FONT_SCALE_SHIFT;
+    const SLONG cur_h = (FONT_QUAD_BOTTOM_PX * scale) >> FONT_SCALE_SHIFT;
+    return (full_h - cur_h) / 2;
+}
+
+std::string truncate_to_px_scaled(const std::string& s, SLONG max_px, SLONG scale)
 {
     if (max_px <= 0)
         return "";
     SLONG w = 0;
     size_t i = 0;
     for (; i < s.size(); ++i) {
-        const SLONG cw = FONT2D_GetLetterWidth(static_cast<CBYTE>(s[i]));
+        const SLONG cw = (FONT2D_GetLetterWidth(static_cast<CBYTE>(s[i])) * scale) >> FONT_SCALE_SHIFT;
         if (w + cw > max_px)
             break;
         w += cw;
@@ -332,12 +403,17 @@ std::string truncate_to_px(const std::string& s, SLONG max_px)
     if (i == s.size())
         return s;
 
-    const SLONG ell_w = FONT2D_GetLetterWidth('.') * 3;
+    const SLONG ell_w = ((FONT2D_GetLetterWidth('.') * scale) >> FONT_SCALE_SHIFT) * 3;
     while (i > 0 && w + ell_w > max_px) {
         --i;
-        w -= FONT2D_GetLetterWidth(static_cast<CBYTE>(s[i]));
+        w -= (FONT2D_GetLetterWidth(static_cast<CBYTE>(s[i])) * scale) >> FONT_SCALE_SHIFT;
     }
     return s.substr(0, i) + "...";
+}
+
+std::string truncate_to_px(const std::string& s, SLONG max_px)
+{
+    return truncate_to_px_scaled(s, max_px, SMALL_FONT_SCALE);
 }
 
 std::vector<std::string> wrap_text_lines(const char* text, SLONG max_px, int max_lines)
@@ -1477,9 +1553,23 @@ void render_settings_shared(float alpha_factor, bool in_pause)
     const int n = static_cast<int>(s_ui.rows.size());
     const int num_tabs = static_cast<int>(SettingsTab::Count);
     const bool pending = has_pending_restart();
+    const bool scrollable = (n > LIST_VISIBLE_ROWS);
+    const float row_hl_right_x = scrollable ? ROW_HL_RIGHT_SCROLL_X : (BOX_X2 - BOX_PAD_X);
+    const SLONG row_val_right_x = scrollable ? ROW_VALUE_RIGHT_SCROLL_X : ROW_VALUE_RIGHT_X;
     if (!pending)
         s_ui.apply_bar_focused = false;
     clamp_scroll();
+
+    // Size the Apply & Restart button dynamically (with generous floor/padding)
+    // so English and localized labels fit untruncated without crowding the left notice.
+    const char* apply_btn_raw = pending ? LOC_own("Apply & Restart") : "";
+    float apply_btn_x1 = APPLY_BTN_X2 - APPLY_BTN_MIN_W;
+    if (pending) {
+        const SLONG apply_raw_w = measure_text_px_scaled(apply_btn_raw, SMALL_FONT_SCALE);
+        const float desired_w = static_cast<float>(apply_raw_w) + APPLY_BTN_PAD_X * 2.0f;
+        const float btn_w = std::clamp(desired_w, APPLY_BTN_MIN_W, APPLY_BTN_MAX_W);
+        apply_btn_x1 = APPLY_BTN_X2 - btn_w;
+    }
 
     // ---- Pass 1: Translucent panels, tab pill, row highlight, slider bars --
     PANEL_draw_quad(BOX_X1, TABS_Y1, BOX_X2, TABS_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_panel, alpha_factor));
@@ -1510,7 +1600,7 @@ void render_settings_shared(float alpha_factor, bool in_pause)
         const float ry = LIST_ROW_Y0 + static_cast<float>(r) * LIST_ROW_PITCH;
 
         if (is_sel) {
-            PANEL_draw_quad(BOX_X1 + BOX_PAD_X, ry, BOX_X2 - BOX_PAD_X, ry + LIST_ROW_H,
+            PANEL_draw_quad(BOX_X1 + BOX_PAD_X, ry, row_hl_right_x, ry + LIST_ROW_H,
                 POLY_PAGE_COLOUR_ALPHA,
                 scale_alpha(disabled ? BG_ROW_SEL_DISABLED : BG_ROW_SEL, alpha_factor));
         }
@@ -1529,16 +1619,41 @@ void render_settings_shared(float alpha_factor, bool in_pause)
         }
     }
 
+    // Scrollbar track, proportional thumb, and up/down chevron indicators
+    if (scrollable) {
+        const float track_h = SCROLLBAR_TRACK_Y2 - SCROLLBAR_TRACK_Y1;
+        const float thumb_h = std::max(SCROLLBAR_MIN_THUMB_H,
+            track_h * (static_cast<float>(LIST_VISIBLE_ROWS) / static_cast<float>(n)));
+        const int max_scroll = n - LIST_VISIBLE_ROWS;
+        const float scroll_frac = (max_scroll > 0)
+            ? (static_cast<float>(s_ui.scroll) / static_cast<float>(max_scroll))
+            : 0.0f;
+        const float thumb_y1 = SCROLLBAR_TRACK_Y1 + (track_h - thumb_h) * scroll_frac;
+        const float thumb_y2 = thumb_y1 + thumb_h;
+
+        PANEL_draw_quad(SCROLLBAR_X1, SCROLLBAR_TRACK_Y1, SCROLLBAR_X2, SCROLLBAR_TRACK_Y2,
+            POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_SCROLL_TRACK, alpha_factor));
+        PANEL_draw_quad(SCROLLBAR_X1, thumb_y1, SCROLLBAR_X2, thumb_y2,
+            POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_SCROLL_THUMB, alpha_factor));
+
+        const bool has_above = (s_ui.scroll > 0);
+        const bool has_below = (s_ui.scroll + LIST_VISIBLE_ROWS < n);
+        draw_scroll_arrow(SCROLLBAR_CENTRE_X, SCROLL_ARROW_TOP_Y1, /*point_up=*/true,
+            scale_alpha(has_above ? BG_SCROLL_ARROW_ACTIVE : BG_SCROLL_ARROW_DIM, alpha_factor));
+        draw_scroll_arrow(SCROLLBAR_CENTRE_X, SCROLL_ARROW_BOT_Y2 - SCROLL_ARROW_H, /*point_up=*/false,
+            scale_alpha(has_below ? BG_SCROLL_ARROW_ACTIVE : BG_SCROLL_ARROW_DIM, alpha_factor));
+    }
+
     // Pending-restart banner & Apply & Restart button pill (Main Menu only)
     if (pending) {
         PANEL_draw_quad(BOX_X1 + BOX_PAD_X, PENDING_BAR_Y1, BOX_X2 - BOX_PAD_X, PENDING_BAR_Y2,
             POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_PENDING_BAR, alpha_factor));
-        PANEL_draw_quad(APPLY_BTN_X1, PENDING_BAR_Y1 + 1.0f, APPLY_BTN_X2, PENDING_BAR_Y2 - 1.0f,
+        PANEL_draw_quad(apply_btn_x1, PENDING_BAR_Y1 + 1.0f, APPLY_BTN_X2, PENDING_BAR_Y2 - 1.0f,
             POLY_PAGE_COLOUR_ALPHA,
             scale_alpha(s_ui.apply_bar_focused ? BG_APPLY_BTN_FOCUS : BG_APPLY_BTN, alpha_factor));
     }
 
-    // Flush Pass 1 panels before drawing text & scroll arrows on top.
+    // Flush Pass 1 panels before drawing text on top.
     POLY_frame_draw(UC_FALSE, UC_FALSE);
     POLY_frame_init(UC_FALSE, UC_FALSE);
 
@@ -1581,25 +1696,13 @@ void render_settings_shared(float alpha_factor, bool in_pause)
         const ULONG val_col = disabled
             ? COL_MUTED
             : (dirty ? COL_GOLD : (is_sel ? COL_ACCENT : COL_WHITE));
-        draw_shadow_right(val_str.c_str(), ROW_VALUE_RIGHT_X, text_y, val_col, text_fade);
+        draw_shadow_right(val_str.c_str(), row_val_right_x, text_y, val_col, text_fade);
 
         if (dirty) {
             const SLONG val_w = measure_text_px(val_str);
             draw_shadow_right(LOC_own("[Restart]"),
-                ROW_VALUE_RIGHT_X - val_w - ROW_RESTART_TAG_GAP_PX, text_y, COL_GOLD, text_fade);
+                row_val_right_x - val_w - ROW_RESTART_TAG_GAP_PX, text_y, COL_GOLD, text_fade);
         }
-    }
-
-    // Scroll indicator triangles
-    if (s_ui.scroll > 0) {
-        DRAW2D_Tri(VIRTUAL_CENTRE_X, SCROLL_UP_TIP_Y,
-            VIRTUAL_CENTRE_X + SCROLL_TRI_HALF_W, SCROLL_UP_BASE_Y,
-            VIRTUAL_CENTRE_X - SCROLL_TRI_HALF_W, SCROLL_UP_BASE_Y, COL_GOLD, 0);
-    }
-    if (s_ui.scroll + LIST_VISIBLE_ROWS < n) {
-        DRAW2D_Tri(VIRTUAL_CENTRE_X, SCROLL_DN_TIP_Y,
-            VIRTUAL_CENTRE_X + SCROLL_TRI_HALF_W, SCROLL_DN_BASE_Y,
-            VIRTUAL_CENTRE_X - SCROLL_TRI_HALF_W, SCROLL_DN_BASE_Y, COL_GOLD, 0);
     }
 
     // Info / hint strip
@@ -1613,15 +1716,24 @@ void render_settings_shared(float alpha_factor, bool in_pause)
     }
 
     if (pending) {
-        const std::string pending_msg = truncate_to_px(
-            LOC_own("Restart required for highlighted changes"), PENDING_MSG_MAX_PX);
-        draw_shadow_text(pending_msg.c_str(), INFO_TEXT_X, PENDING_TEXT_Y, COL_GOLD, text_fade);
-
-        const std::string apply_lbl = truncate_to_px(
-            LOC_own("Apply & Restart"), APPLY_BTN_TEXT_MAX_PX);
+        const SLONG apply_btn_centre_x = static_cast<SLONG>((apply_btn_x1 + APPLY_BTN_X2) * 0.5f);
+        const SLONG apply_btn_text_max_px = std::max<SLONG>(0,
+            static_cast<SLONG>(APPLY_BTN_X2 - apply_btn_x1 - APPLY_BTN_PAD_X * 2.0f));
+        const SLONG apply_scale = fit_font_scale(
+            apply_btn_raw, apply_btn_text_max_px, SMALL_FONT_SCALE, PENDING_MIN_FONT_SCALE);
+        const std::string apply_lbl = truncate_to_px_scaled(apply_btn_raw, apply_btn_text_max_px, apply_scale);
         draw_shadow_centred(apply_lbl.c_str(),
-            APPLY_BTN_CENTRE_X, PENDING_TEXT_Y,
-            s_ui.apply_bar_focused ? COL_WHITE : COL_GOLD, text_fade);
+            apply_btn_centre_x, PENDING_TEXT_Y + scaled_text_y_adjust(apply_scale),
+            s_ui.apply_bar_focused ? COL_WHITE : COL_GOLD, text_fade, apply_scale);
+
+        const char* pending_raw = LOC_own("Restart required for highlighted changes");
+        const SLONG pending_msg_max_px = std::max<SLONG>(0,
+            static_cast<SLONG>(apply_btn_x1) - INFO_TEXT_X - PENDING_BAR_GAP_PX);
+        const SLONG pending_scale = fit_font_scale(
+            pending_raw, pending_msg_max_px, SMALL_FONT_SCALE, PENDING_MIN_FONT_SCALE);
+        const std::string pending_msg = truncate_to_px_scaled(pending_raw, pending_msg_max_px, pending_scale);
+        draw_shadow_text(pending_msg.c_str(), INFO_TEXT_X,
+            PENDING_TEXT_Y + scaled_text_y_adjust(pending_scale), COL_GOLD, text_fade, pending_scale);
 
         const std::string one_line = truncate_to_px(active_hint, INFO_WRAP_W);
         draw_shadow_text(one_line.c_str(), INFO_TEXT_X, PENDING_HINT_Y, COL_DIM, text_fade);
@@ -1633,11 +1745,14 @@ void render_settings_shared(float alpha_factor, bool in_pause)
         }
     }
 
-    // Footer legend
+    // Footer legend (scaled to fit comfortably inside BOX_X1..BOX_X2 with margins)
     const char* footer_text = pending
         ? LOC_own("UP/DOWN: SELECT  LEFT/RIGHT: CHANGE  Q/E: TABS  ESC: APPLY/DISCARD")
         : LOC_own("UP/DOWN: SELECT  LEFT/RIGHT: CHANGE  Q/E: TABS  ESC: BACK");
-    draw_shadow_centred(footer_text, VIRTUAL_CENTRE_X, FOOTER_Y, COL_FOOTER, text_fade);
+    const SLONG footer_scale = fit_font_scale(footer_text, FOOTER_MAX_W, FOOTER_BASE_SCALE, FOOTER_MIN_SCALE);
+    const std::string footer_fit = truncate_to_px_scaled(footer_text, FOOTER_MAX_W, footer_scale);
+    draw_shadow_centred(footer_fit.c_str(), VIRTUAL_CENTRE_X,
+        FOOTER_Y + scaled_text_y_adjust(footer_scale), COL_FOOTER, text_fade, footer_scale);
 
     // ---- Pass 3 (optional): Apply & Restart vs Discard & Back modal --------
     if (s_ui.modal_open && !in_pause) {
