@@ -3,10 +3,8 @@
 #include <cstring> // strncmp
 
 // ===========================================================================
-// Glyph map. One row per glyph per device. `id` is the inline token used in help
-// text; `label` shows in the dev catalog; {col,row} is the atlas cell (64px grid,
-// row counted from the BOTTOM — see input_prompt_map.h). To re-check visually,
-// open the "INPUT TEST" help topic (dev flag OC_DEBUG_INPUT_PROMPT_CATALOG).
+// Glyph map. One row per glyph per device. {col,row} is the atlas cell (64px
+// grid, row counted from the BOTTOM — see input_prompt_map.h).
 // ===========================================================================
 
 const InputGlyph INPUT_GLYPHS[] = {

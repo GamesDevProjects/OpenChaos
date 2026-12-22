@@ -54,6 +54,7 @@
 #include "game/action_map/act_bangunsnotgames.h" // ACT_BANG_*
 #include "game/action_map/act_foot.h" // ACT_FOOT_*
 #include "game/action_map/act_car.h" // ACT_CAR_*
+#include "keybinds/keybinds.h" // KEYBINDS_* (rebindable weapon hotkeys & Next Weapon)
 #include "engine/input/input_frame.h"
 #include "game/game_globals.h" // g_frame_dt_ms (wall-clock per-render-frame delta)
 
@@ -1357,6 +1358,42 @@ static void weapon_select_algorithm(Thing* darci, Thing* player)
     controls_equip(darci, player, (SLONG)list[next]);
 }
 
+// Classic 1999 best-weapon priority (uc_orig CONTROLS_get_best_item: AK47=6,
+// Shotgun=5, Pistol=4, Knife=3, Bat=2, Grenade=1). Firearms and grenades
+// require remaining ammo; melee weapons are eligible whenever owned.
+static SLONG controls_classic_best_weapon(Thing* darci)
+{
+    if (r3_ranged_owned_with_ammo(darci, SPECIAL_AK47))
+        return SPECIAL_AK47;
+    if (r3_ranged_owned_with_ammo(darci, SPECIAL_SHOTGUN))
+        return SPECIAL_SHOTGUN;
+    if (r3_ranged_owned_with_ammo(darci, SPECIAL_GUN))
+        return SPECIAL_GUN;
+    if (dpad_find_inventory_slot_by_type(darci, SPECIAL_KNIFE) >= 0)
+        return SPECIAL_KNIFE;
+    if (dpad_find_inventory_slot_by_type(darci, SPECIAL_BASEBALLBAT) >= 0)
+        return SPECIAL_BASEBALLBAT;
+    if (r3_ranged_owned_with_ammo(darci, SPECIAL_GRENADE))
+        return SPECIAL_GRENADE;
+    return SPECIAL_NONE;
+}
+
+// Classic 1999 Inventory / Next Weapon (default Enter): when unarmed with the
+// popup closed, draw the best available weapon; otherwise step +1 through all
+// carried weapons + fists (including empty firearms, matching 1999 behavior).
+static void classic_inventory_cycle(Thing* darci, Thing* player)
+{
+    const SLONG cur = CONTROLS_current_weapon_type(darci);
+    if (CONTROLS_inventory_mode == 0 && cur == SPECIAL_NONE) {
+        const SLONG best = controls_classic_best_weapon(darci);
+        if (best != SPECIAL_NONE) {
+            controls_equip(darci, player, best);
+            return;
+        }
+    }
+    weapon_scroll(darci, player, +1);
+}
+
 // uc_orig: context_music (fallen/Source/Controls.cpp)
 // Selects background music each frame based on Darci's current mode.
 // Priority order: neutral → driving → crawling → fighting → sprinting.
@@ -1888,34 +1925,51 @@ void process_controls(void)
             if (input_btn_just_released(ACT_FOOT_INVENTORY_GBTN) && !s_r3_scroll_used)
                 weapon_select_algorithm(darci, the_player);
 
-            // Keyboard direct select (1-4) + backtick (`) melee toggle.
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_PISTOL_KKEY))
-                controls_equip(darci, the_player, SPECIAL_GUN);
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_AK47_KKEY))
-                controls_equip(darci, the_player, SPECIAL_AK47);
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_SHOTGUN_KKEY))
-                controls_equip(darci, the_player, SPECIAL_SHOTGUN);
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_GRENADE_KKEY))
-                controls_equip(darci, the_player, SPECIAL_GRENADE);
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_MELEE_KKEY))
-                controls_dpad_select_melee(darci, the_player);
+            const bool classic_kbm = KEYBINDS_is_classic_kbm_active();
+            const bool classic_scheme = (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC);
+            if (classic_kbm) {
+                // Classic 1999 PC Inventory / Next Weapon (default Enter):
+                // best weapon if unarmed, else cycle all carried weapons + fists.
+                // Modern 1..4 / backtick / MMB / mouse wheel are suppressed in
+                // Classic KBM; drain wheel notches so they cannot leak on a
+                // later switch to Modern.
+                input_mouse_wheel_consume();
+                if (KEYBINDS_classic_just_pressed(KB_CLS_INVENTORY))
+                    classic_inventory_cycle(darci, the_player);
+            } else if (!classic_scheme) {
+                // KBM direct weapon select (default 1-4) + melee/holster toggle (default `).
+                if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_PISTOL))
+                    controls_equip(darci, the_player, SPECIAL_GUN);
+                if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_M16))
+                    controls_equip(darci, the_player, SPECIAL_AK47);
+                if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_SHOTGUN))
+                    controls_equip(darci, the_player, SPECIAL_SHOTGUN);
+                if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_GRENADE))
+                    controls_equip(darci, the_player, SPECIAL_GRENADE);
+                if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_MELEE))
+                    controls_dpad_select_melee(darci, the_player);
 
-            // Middle mouse = weapon-select algorithm (KBM counterpart of R3).
-            if (input_mouse_btn_just_pressed(ACT_FOOT_WEAPON_SELECT_MBTN))
-                weapon_select_algorithm(darci, the_player);
+                // Next Weapon (default MMB, rebindable to any key or mouse button).
+                if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_NEXT))
+                    weapon_select_algorithm(darci, the_player);
 
-            // Mouse wheel = scroll inventory. Wheel up (dy>0) = previous,
-            // wheel down = next. One step per notch.
-            {
-                const SLONG wheel = input_mouse_wheel_consume();
-                const SBYTE d = (wheel > 0) ? (SBYTE)-1 : (SBYTE) + 1;
-                for (SLONG i = 0, n = (wheel < 0 ? -wheel : wheel); i < n; ++i)
-                    weapon_scroll(darci, the_player, d);
+                // Mouse wheel = scroll inventory. Wheel up (dy>0) = previous,
+                // wheel down = next. One step per notch.
+                {
+                    const SLONG wheel = input_mouse_wheel_consume();
+                    const SBYTE d = (wheel > 0) ? (SBYTE)-1 : (SBYTE) + 1;
+                    for (SLONG i = 0, n = (wheel < 0 ? -wheel : wheel); i < n; ++i)
+                        weapon_scroll(darci, the_player, d);
+                }
+            } else {
+                // Gamepad active while Classic scheme is selected: gamepad
+                // D-pad/R3 above handles weapons; drain wheel to avoid stale scroll.
+                input_mouse_wheel_consume();
             }
 
-            // Keep the popup open as long as R3 (or middle mouse) is held — the
-            // wheel stays up while browsing, then lingers normally after release.
-            if (r3_held || input_mouse_btn_held(ACT_FOOT_WEAPON_SELECT_MBTN))
+            // Keep the popup open as long as R3 (or Modern Next Weapon KBM bind) is held —
+            // the wheel stays up while browsing, then lingers normally after release.
+            if (r3_held || (!classic_scheme && KEYBINDS_modern_held(KB_MOD_FOOT_WEAPON_NEXT)))
                 CONTROLS_inventory_mode = 3000;
 
             if (CONTROLS_inventory_mode) {

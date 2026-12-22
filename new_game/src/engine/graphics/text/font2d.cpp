@@ -239,23 +239,6 @@ SLONG FONT2D_GetLetterWidth(CBYTE chr)
 // a clean gap — no atlas change needed.
 #define FONT2D_ALT_LETTER_SPACING 2
 
-// Same as FONT2D_GetLetterWidth but for the alternate (English replacement) font,
-// so text drawn through POLY_PAGE_FONT2D_ALT can be laid out (wrap/advance) with
-// matching widths. Callers that render alt text must use this for measurement.
-// uc_orig: n/a (OpenChaos addition)
-SLONG FONT2D_GetLetterWidthAlt(CBYTE chr)
-{
-    if (LOC_font2d_mapped(chr))
-        return LOC_font2d_advance(chr); // localization mod font
-
-    if ((chr == ' ') || (chr == '\xac')) {
-        return 8;
-    }
-    SLONG letter = FONT2D_GetIndex(chr);
-    ASSERT(WITHIN(letter, 0, FONT2D_NUM_LETTERS - 1));
-    return FONT2D_letter_alt[letter].width + FONT2D_ALT_LETTER_SPACING;
-}
-
 // uc_orig: FONT2D_DrawLetter (fallen/DDEngine/Headers/font2d.h)
 SLONG FONT2D_DrawLetter(CBYTE chr, SLONG x, SLONG y, ULONG rgb, SLONG scale, SLONG page, SWORD fade)
 {
@@ -335,8 +318,7 @@ SLONG FONT2D_DrawLetter(CBYTE chr, SLONG x, SLONG y, ULONG rgb, SLONG scale, SLO
         fl->v + 18.0F * (1.0F / 256.0F));
 
     // Alt page uses a wider inter-letter gap (font8x8 has no side bearing); normal
-    // text keeps the original +1. Must match FONT2D_GetLetterWidthAlt so layout and
-    // draw advance identically.
+    // text keeps the original +1.
     const SLONG gap = (page == POLY_PAGE_FONT2D_ALT) ? FONT2D_ALT_LETTER_SPACING : 1;
 
     if (chr == 'y') {

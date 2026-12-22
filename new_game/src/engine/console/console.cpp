@@ -45,9 +45,9 @@ void CONSOLE_draw(void)
     }
 
     // All console text below draws on POLY_PAGE_FONT2D_ALT — the license-clean
-    // English replacement atlas (same as the help body), NOT the game font atlas —
-    // so the dev console stays readable even when a localisation overwrites the
-    // game's FONT2D atlas. Colours are unchanged (status/lines green, etc.).
+    // English replacement atlas, NOT the game font atlas — so the dev console
+    // stays readable even when a localisation overwrites the game's FONT2D
+    // atlas. Colours are unchanged (status/lines green, etc.).
 
     if (CONSOLE_no_text() && !console_Data[0].Age) {
         if (*console_status_text) {

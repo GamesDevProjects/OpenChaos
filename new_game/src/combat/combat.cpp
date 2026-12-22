@@ -20,6 +20,7 @@
 #include "engine/graphics/pipeline/aeng.h" // MSG_add
 #include "engine/physics/collide.h" // LOS_FLAG_IGNORE_*
 #include "game/input_actions.h" // INPUT_MASK_FORWARDS, input_virtual_axis (player grapple intent)
+#include "game/input_actions_globals.h" // analogue
 #include "game/action_map/act_foot.h" // ACT_FOOT_MOVE_Y_VAXIS
 #include "engine/input/gamepad.h" // gamepad_set_shock
 #include "achievements/achievements.h"
@@ -364,9 +365,12 @@ SLONG find_best_grapple(Thing* p_person)
     if (p_person->Genus.Person->PlayerID) {
         ULONG pin = NET_PLAYER(p_person->Genus.Person->PlayerID - 1)->Genus.Player->Input;
         const SLONG STICK_DEADZONE = 8; // ANALOGUE_MIN_VELOCITY
-        SLONG stick_y = input_virtual_axis(pin, ACT_FOOT_MOVE_Y_VAXIS); // forward/back movement intent
         bool fwd_digital = (pin & INPUT_MASK_FORWARDS) != 0; // keyboard / D-pad
-        bool fwd_stick = stick_y < -STICK_DEADZONE; // analog stick up
+        bool fwd_stick = false;
+        if (analogue) {
+            SLONG stick_y = input_virtual_axis(pin, ACT_FOOT_MOVE_Y_VAXIS); // forward/back movement intent
+            fwd_stick = stick_y < -STICK_DEADZONE; // analog stick up
+        }
         player_grapple_intent = fwd_digital || fwd_stick;
     }
     if (player_grapple_intent
@@ -787,7 +791,7 @@ SLONG apply_hit_to_person(Thing* p_thing, SLONG angle, SLONG type, SLONG damage,
     SLONG behind;
     SLONG block = 0;
     UBYTE player_hit = 0;
-    UBYTE skill = 1, shot = 0, stomped = 0, ko = 0, ko_ed = 0, batted = 0, knifed = 0;
+    UBYTE skill = 1, shot = 0, stomped = 0, ko = 0, ko_ed = 0, batted = 0, knifed = 0, flykick = 0;
     GameCoord vec;
     SLONG nad = 0, taunt_prob = 15;
 
@@ -849,6 +853,8 @@ SLONG apply_hit_to_person(Thing* p_thing, SLONG angle, SLONG type, SLONG damage,
         case ANIM_FLYKICK_START:
         case ANIM_FLYKICK_LAND:
         case ANIM_FLYKICK_FALL:
+            if (!batted && !shot)
+                flykick = 1;
             taunt_prob += 10;
             // fall through
         case ANIM_KICK_BEHIND:
@@ -1125,6 +1131,10 @@ SLONG apply_hit_to_person(Thing* p_thing, SLONG angle, SLONG type, SLONG damage,
                     dam = 255;
                 gamepad_set_shock(1, dam);
             }
+        }
+
+        if (flykick && !(p_thing->Genus.Person->Flags2 & FLAG2_PERSON_INVULNERABLE)) {
+            ACHIEVEMENTS_on_flying_kick_hit(p_aggressor, p_thing);
         }
 
         if (p_thing->Genus.Person->Health <= 0) {

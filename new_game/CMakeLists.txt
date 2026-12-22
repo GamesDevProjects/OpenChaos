@@ -622,6 +622,9 @@ set(SOURCES_NEW
     src/settings/settings_core.cpp
     src/settings/settings_ui.cpp
 
+    # --- Unified KBM Keybinds & Classic Controls ---
+    src/keybinds/keybinds_core.cpp
+
     # === Localization mods ===
     src/localization/localization.cpp
     src/localization/loc_config.cpp
@@ -638,7 +641,6 @@ set(SOURCES_NEW
 
     # === UI ===
     src/ui/input_glyphs/input_glyphs.cpp
-    src/ui/input_glyphs/input_glyph_coords.cpp
     src/ui/input_glyphs/input_prompt_map.cpp
     src/ui/frontend/startscr_globals.cpp
     src/ui/frontend/attract.cpp
@@ -647,10 +649,6 @@ set(SOURCES_NEW
     src/ui/frontend/frontend_globals.cpp
     src/ui/menus/gamemenu.cpp
     src/ui/menus/gamemenu_globals.cpp
-    src/ui/menus/help_content.cpp
-    src/ui/menus/help_content_kbm.cpp
-    src/ui/menus/help_content_xbox.cpp
-    src/ui/menus/help_content_ps.cpp
     src/ui/menus/widget.cpp
     src/ui/menus/widget_globals.cpp
     src/ui/hud/eng_map.cpp

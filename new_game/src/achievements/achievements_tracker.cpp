@@ -962,3 +962,21 @@ void ACHIEVEMENTS_on_grenade_hand_explosion(Thing* p_person)
         trigger_unlock("joke_hot_potato");
     }
 }
+
+void ACHIEVEMENTS_on_bench_sit(Thing* p_person)
+{
+    if (!can_evaluate(/*campaign_only=*/false))
+        return;
+    if (is_player_thing(p_person)) {
+        trigger_unlock("mech_bench_sit");
+    }
+}
+
+void ACHIEVEMENTS_on_flying_kick_hit(Thing* p_attacker, Thing* p_victim)
+{
+    if (!can_evaluate(/*campaign_only=*/false))
+        return;
+    if (is_player_thing(p_attacker) && is_hostile_enemy(p_victim)) {
+        trigger_unlock("mech_flying_kick");
+    }
+}

@@ -31,6 +31,7 @@
 #include "game/game_globals.h" // g_render_fps_cap, RENDER_FPS_DEFAULT_CAP
 #include "engine/audio/mfx.h"
 #include "engine/platform/uc_common.h"
+#include "keybinds/keybinds.h" // KEYBINDS_init
 #include "settings/settings.h" // SETTINGS_get_exclusive_fullscreen, SETTINGS_get_borderless_live
 
 // Forward declaration for best-found device initialisation.
@@ -302,6 +303,7 @@ BOOL SetupHost(ULONG flags)
     // Per-frame input aggregator: zeros snapshots and sticky press flags.
     // Call site for input_frame_update is at the bottom of LibShellActive.
     input_frame_init();
+    KEYBINDS_init();
 
     // Render FPS cap from config (video.fps_cap). A value <= 0 means
     // "unlimited" — lock_frame_rate() treats <= 0 as no cap (stored

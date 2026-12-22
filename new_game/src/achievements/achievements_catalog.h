@@ -22,10 +22,10 @@ struct AchievementDef {
     const char* hint_en;         // Static English hint literal (passed to LOC_own)
     int32_t progress_max;        // 1 for binary achievements, >1 for multi-part (bitmask)
     bool campaign_only;          // True for vanilla campaign missions (!EXTRA_MISSIONS_is_active())
-    uint16_t icon_index;         // Slot 0..38 inside achievements_atlas.png
+    uint16_t icon_index;         // Slot 0..40 inside achievements_atlas.png
 };
 
-constexpr size_t ACHIEVEMENT_COUNT = 39;
+constexpr size_t ACHIEVEMENT_COUNT = 41;
 
 // Returns pointer to the static catalog table of ACHIEVEMENT_COUNT definitions.
 const AchievementDef* ACHIEVEMENTS_catalog(void);

@@ -30,6 +30,7 @@
 #include "engine/graphics/geometry/mesh.h"
 #include "game/input_actions.h"
 #include "game/action_map/act_car.h" // ACT_CAR_ACCEL_GTRIG, ACT_CAR_*_GBTN
+#include "keybinds/keybinds.h" // KEYBINDS_is_classic_kbm_active
 #include "engine/input/gamepad.h" // gamepad_set_shock
 #include "engine/input/gamepad_globals.h" // active_input_device
 #include "engine/input/input_frame.h" // input_trigger_raw
@@ -1004,10 +1005,12 @@ void draw_car(Thing* p_car)
 
         case -2:
             p_car->Genus.Vehicle->Brakelight = 0;
-            // Reverse lamp: shown while actively reversing. Original keyed this
-            // on VEH_DECEL (brake+reverse were one button); reverse now has its
-            // own VEH_REVERSE bit (player reverse key + AI reverse).
-            if (p_car->Genus.Vehicle->DControl & VEH_REVERSE)
+            // Reverse lamp: shown while actively reversing. Modern/AI uses the
+            // dedicated VEH_REVERSE bit; Classic 1999 KBM shares VEH_DECEL for
+            // brake and reverse (with Dir == -2 < 0 when reversing).
+            if ((p_car->Genus.Vehicle->DControl & VEH_REVERSE)
+                || (is_driven_by_player(p_car) && KEYBINDS_is_classic_kbm_active()
+                    && (p_car->Genus.Vehicle->DControl & VEH_DECEL)))
                 colour = 0x303030;
             break;
 
@@ -2628,17 +2631,102 @@ static void pedals(Vehicle* veh, VehInfo* vinfo, SLONG velocity, UBYTE& friction
     // The "press twice" hold (see Vehicle::RevLatch / GasLatch) is player-only;
     // AI never latches, so bots get a seamless brake-then-reverse crossover.
     const bool is_player = is_driven_by_player(p_thing);
+    const bool classic_kbm = is_player && KEYBINDS_is_classic_kbm_active();
 
-    // Priority: brake > reverse > gas (else-if order). The brake key is the
-    // original "brake" half (with skid). The reverse key decelerates forward
-    // motion WITHOUT skid (it's not a hard brake) and then drives backwards,
-    // which keeps the original reverse side effects (rear-end lift, reverse
-    // lights, reverse engine sound). Gas is the original forward throttle.
+    // Priority: brake > reverse > gas (else-if order) for Modern/Gamepad/AI.
+    // Classic 1999 KBM uses the authentic combined brake->reverse pedal (exact
+    // pre-rework commit a8ea442a behavior, without RevLatch/GasLatch pauses).
     if (!(veh->Flags & FLAG_FURN_DRIVING)) {
         // No driver: coast to stop with strong friction.
         siren(veh, 0);
         veh->Dir = 0;
         friction -= 4;
+    } else if (classic_kbm) {
+        constexpr UBYTE VEH_CLASSIC_HARD_BRAKE_FRICTION_DROP = 4;
+        constexpr UBYTE VEH_CLASSIC_ENGINE_BRAKE_FRICTION_DROP = 1;
+        constexpr SLONG VEH_CLASSIC_SKID_MIN_SPEED = 1600;
+        constexpr SLONG VEH_CLASSIC_WHEELSPIN_MAX_SPEED = 400;
+        // Retail commit a8ea442a INPUT_CAR_ACCELERATE / INPUT_CAR_DECELERATE
+        // bitmasks: written to Player->InputDone on stop so braking to zero
+        // stays stopped until the pedal is released and re-pressed (then
+        // drives immediately with no RevLatch/GasLatch timer).
+        constexpr UWORD VEH_CLASSIC_CANCEL_ACCEL
+            = INPUT_MASK_FORWARDS | INPUT_MASK_MOVE | INPUT_MASK_PUNCH;
+        constexpr UWORD VEH_CLASSIC_CANCEL_DECEL
+            = INPUT_MASK_BACKWARDS | INPUT_MASK_KICK;
+
+        // Keep Modern latch timers cleared so hot-switching to gamepad never
+        // inherits stale pause state.
+        veh->RevLatch = 0;
+        veh->RevTimer = 0;
+        veh->GasLatch = 0;
+        veh->GasTimer = 0;
+
+        if (veh->DControl & VEH_ACCEL) {
+            if (veh->Dir < 0) {
+                // Braking while in reverse.
+                veh->Dir = -1;
+                friction -= VEH_CLASSIC_HARD_BRAKE_FRICTION_DROP;
+                accel = vinfo->SoftBrake;
+                move_cancel = VEH_CLASSIC_CANCEL_ACCEL;
+            } else {
+                veh->Dir = +2;
+                accel = vinfo->FwdAccel;
+                if (veh->DControl & VEH_FASTER) {
+                    if (velocity < VEH_SPEED_LIMIT)
+                        accel <<= 1;
+                    else if (velocity < VEH_SPEED_LIMIT * 2)
+                        accel += (accel >> 1);
+                } else {
+                    if (velocity >= VEH_SPEED_LIMIT)
+                        accel = 0;
+                }
+
+                if ((velocity < -VEH_BRAKE_SPEED)
+                    || ((veh->DControl & VEH_FASTER) && (velocity < VEH_CLASSIC_WHEELSPIN_MAX_SPEED))) {
+                    veh->Smokin = 1;
+                }
+            }
+        } else if (veh->DControl & VEH_DECEL) {
+            if ((veh->Dir > 0) || (velocity > VEH_BRAKE_SPEED)) {
+                // Hard brake while moving forwards (with high-speed skid).
+                veh->Dir = +1;
+                friction -= VEH_CLASSIC_HARD_BRAKE_FRICTION_DROP;
+                accel = -vinfo->SoftBrake;
+                move_cancel = VEH_CLASSIC_CANCEL_DECEL;
+
+                if (!veh->Skid) {
+                    if ((veh->DControl & VEH_FASTER) && (velocity > VEH_CLASSIC_SKID_MIN_SPEED))
+                        veh->Skid = 1;
+                } else {
+                    veh->Skid++;
+                    if (veh->Skid == SKID_START) {
+                        if (!veh->VelR) {
+                            if (Random() & 128)
+                                veh->VelR = velocity >> 6;
+                            else
+                                veh->VelR = -velocity >> 6;
+                        } else {
+                            if (veh->VelR > 0)
+                                veh->VelR = velocity >> 5;
+                            else
+                                veh->VelR = -velocity >> 5;
+                        }
+                    }
+                }
+            } else {
+                // At or below VEH_BRAKE_SPEED (200) and not actively braking forward:
+                // transition immediately into reverse without RevLatch delay.
+                veh->Dir = -2;
+                accel = -vinfo->BkAccel;
+            }
+        } else {
+            // Engine braking only.
+            friction -= VEH_CLASSIC_ENGINE_BRAKE_FRICTION_DROP;
+
+            if ((veh->Dir == -1) || (veh->Dir == +1))
+                veh->Dir = 0;
+        }
     } else if (veh->DControl & VEH_DECEL) {
         // BRAKE — hard brake with skid while going forwards; never reverses.
         if ((veh->Dir > 0) || (velocity > VEH_BRAKE_SPEED)) {
@@ -3068,9 +3156,13 @@ static void do_car_input(Thing* p_thing)
             else
                 state = VEH_FWD_DECEL;
         } else {
-            // Reverse-accelerate engine sound: active reverse is now its own
-            // VEH_REVERSE bit (was VEH_DECEL when brake+reverse shared a button).
-            if ((veh->DControl & VEH_REVERSE) && !veh->Skid)
+            // Reverse-accelerate engine sound: Modern uses the dedicated
+            // VEH_REVERSE bit; Classic 1999 KBM shares VEH_DECEL for brake
+            // and reverse (matches pre-rework commit a8ea442a).
+            const bool rev_accel = KEYBINDS_is_classic_kbm_active()
+                ? ((veh->DControl & VEH_DECEL) != 0)
+                : ((veh->DControl & VEH_REVERSE) != 0);
+            if (rev_accel && !veh->Skid)
                 state = VEH_REV_ACCEL;
             else
                 state = VEH_REV_DECEL;

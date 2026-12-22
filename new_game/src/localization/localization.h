@@ -50,9 +50,8 @@ CBYTE* LOC_cutscene_text(CBYTE* text);
 // --- Strings OpenChaos added to the game ---
 
 // Translation of a string drawn with FONT2D, or the argument itself. The lookup
-// is by English text, one '\n'-separated line at a time, so a long help body is
-// many short table rows. A line stays English if its translation has a byte the
-// mod font cannot draw, or loses a {glyph} token.
+// is by English text, one '\n'-separated line at a time. A line stays English if
+// its translation has a byte the mod font cannot draw.
 // `english` must be a string literal: the result is cached by its address.
 CBYTE* LOC_own(const char* english);
 // The same for a string drawn with the menu font.

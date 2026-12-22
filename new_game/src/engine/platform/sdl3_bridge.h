@@ -178,7 +178,7 @@ struct SDL3_Callbacks {
     // relative-mouse-mode the absolute coords are pinned but xrel/yrel
     // keep flowing — that's how the mouse camera reads infinite motion.
     void (*on_mouse_move)(int x, int y, int xrel, int yrel);
-    void (*on_mouse_button)(int button, bool down, int x, int y); // 0=left, 1=middle, 2=right (MBTN_*)
+    void (*on_mouse_button)(int button, bool down, int x, int y); // 0=left, 1=middle, 2=right, 3=x1, 4=x2 (MBTN_*)
     // Vertical mouse-wheel scroll. dy > 0 = scroll up / away from user,
     // dy < 0 = scroll down / toward user (SDL convention). One notch is
     // typically ±1. May be null if the host doesn't consume scroll.
@@ -333,3 +333,11 @@ bool sdl3_gamepad_rumble(SDL3_GamepadHandle handle, uint16_t low_freq, uint16_t 
 // Returns SDL3's vendor/product ID for DualSense detection.
 uint16_t sdl3_gamepad_vendor_id(SDL3_GamepadHandle handle);
 uint16_t sdl3_gamepad_product_id(SDL3_GamepadHandle handle);
+
+// ---------------------------------------------------------------------------
+// OS / Browser
+// ---------------------------------------------------------------------------
+
+// Open an external URL in the user's default web browser (wraps SDL_OpenURL).
+// Returns true on success.
+bool sdl3_open_url(const char* url);

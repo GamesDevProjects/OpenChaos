@@ -23,6 +23,12 @@
 
 void mouse_capture_update();
 
+// Synchronize mouse capture state immediately after a live Control Scheme
+// toggle (Modern <-> Classic). Releases capture right away when entering
+// Classic KBM and resets edge tracking so returning to Modern cleanly
+// re-engages capture on gameplay resume.
+void mouse_capture_sync_scheme();
+
 // Suppress capture engagement entirely (used by the video player —
 // videos aren't gameplay even if GS_PLAY_GAME stays set during a
 // cutscene, so clicks during a video must not engage the camera-

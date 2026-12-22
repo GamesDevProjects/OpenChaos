@@ -2,7 +2,7 @@
 
 Documented: 2026-12-22
 
-A unified 5-tab **Settings** menu accessible from both the **Main Menu** (`Options`) and the **Pause Menu** (`Settings`). It exposes OpenChaos's existing JSON configuration keys in-game, adds runtime **Field of View** scaling, optional **Ultrawide** aspect unlock, and canonical display modes (**Borderless**, Windows-only **Borderless (Live)**, **Fullscreen**, **Windowed**), updates live settings immediately without a restart, and provides a safe **Apply & Restart** staging flow for display mode, resolution, and language changes.
+A unified 5-tab **Settings** menu accessible from both the **Main Menu** (`Options`) and the **Pause Menu** (`Settings`). It exposes OpenChaos's existing JSON configuration keys in-game, adds runtime **Field of View** scaling, optional **Ultrawide** aspect unlock, canonical display modes (**Borderless**, Windows-only **Borderless (Live)**, **Fullscreen**, **Windowed**), **Control Scheme** switching (**Modern** / **Classic 1999**), a 3-column **Key Bindings** sub-view with read-only Xbox/PlayStation gamepad icons, and a **Game → About** screen with clickable project and attribution links. Live settings update immediately without a restart, while display mode, resolution, and language changes use a safe **Apply & Restart** staging flow. For full details on KBM rebinding, Classic 1999 controls, and the About screen, see [controls_and_keybinds.md](controls_and_keybinds.md).
 
 ## Enabling it
 
@@ -14,7 +14,7 @@ Behind the compile-time feature flag `ext_settings_menu` in `new_game/src/featur
 ## Entry points and controls
 
 - **Main Menu:** select **Options** (`FE_CONFIG` is intercepted and redirected to `FE_SETTINGS = 21`).
-- **Pause Menu:** select **SETTINGS** (`SETTINGS_PAUSE_WORD_SENTINEL = 251`, opening `GAMEMENU_MENU_TYPE_SETTINGS = 8`). The Pause Menu uses a more translucent backdrop (`0xA80A1018` vs `0xC80A1018` in the Main Menu) so live changes to FOV, ultrawide aspect, render scale, FXAA, CRT effect, and graphics detail toggles are visible immediately on the 3D city behind the panel.
+- **Pause Menu:** select **SETTINGS** (`SETTINGS_PAUSE_WORD_SENTINEL = 251`, opening `GAMEMENU_MENU_TYPE_SETTINGS = 6`). The Pause Menu uses a more translucent backdrop (`0xA80A1018` vs `0xC80A1018` in the Main Menu) so live changes to FOV, ultrawide aspect, render scale, FXAA, CRT effect, and graphics detail toggles are visible immediately on the 3D city behind the panel.
 
 Navigation works with both keyboard and gamepad (no mouse cursor interaction, matching `achievements_ui.cpp` and the rest of OpenChaos's menus):
 
@@ -33,7 +33,7 @@ All settings persist to `OpenChaos.config.json` in the OS per-user data folder:
 - **macOS:** `~/Library/Application Support/OpenChaos/OpenChaos.config.json`
 - **Linux:** `~/.local/share/OpenChaos/OpenChaos.config.json`
 
-`build_defaults_and_migrate()` in `new_game/src/engine/io/oc_config.cpp` initializes `video.exclusive_fullscreen` (`false`), `video.borderless_live` (`false`), `video.fullscreen_width` (`0`), `video.fullscreen_height` (`0`), `video.fov_scale` (`1.0`), and `video.ultrawide_unlock` (`false`), and `OC_CONFIG_set_bool()` guarantees that boolean keys (including `exclusive_fullscreen`, `borderless_live`, and `ultrawide_unlock`) are serialized as native JSON booleans (`true`/`false`) even in pre-existing config files.
+`build_defaults_and_migrate()` in `new_game/src/engine/io/oc_config.cpp` initializes `video.exclusive_fullscreen` (`false`), `video.borderless_live` (`false`), `video.fullscreen_width` (`0`), `video.fullscreen_height` (`0`), `video.fov_scale` (`1.0`), `video.ultrawide_unlock` (`false`), and the `controls`, `keybinds_modern`, and `keybinds_classic` sections, and `OC_CONFIG_set_bool()` guarantees that boolean keys (including `exclusive_fullscreen`, `borderless_live`, and `ultrawide_unlock`) are serialized as native JSON booleans (`true`/`false`) even in pre-existing config files.
 
 ## Tabs and settings reference
 
@@ -69,12 +69,14 @@ All Graphics toggles persist immediately and apply live through `AENG_get_detail
 | Wall Crinkles | `video.detail_crinkles` | `true` | 3D relief detail on building facades |
 | Texture Filtering | `video.detail_filter` | `true` (`Bilinear`) | `Bilinear` / `Nearest`; calls `POLY_reinit_render_states()` (safe in Main Menu when `RenderStates_OK == 0`) |
 
-### Controls (6 rows)
+### Controls (8 rows)
 
 | Label | Config key | Type / Range | Default | Apply mode |
 |---|---|---|---|---|
-| Mouse Sensitivity | `mouse.camera_orbit_sensitivity` | `float` `0.00`–`1.00`, step `0.05` | `0.40` | Live (`CAM_reload_look_sensitivity()`) |
-| Mouse Invert Y | `mouse.camera_orbit_invert_y` | `bool` | `false` | Live (`CAM_reload_look_sensitivity()`) |
+| Control Scheme | `controls.scheme` | `Modern` / `Classic` | `Modern` | Live (`KEYBINDS_set_scheme()`; Classic disables Mouse Sensitivity & Invert Y) |
+| Key Bindings... | `keybinds_modern`, `keybinds_classic` | Sub-view (`Edit >`) | Scheme defaults | Live (opens 3-column Key Bindings screen; see [controls_and_keybinds.md](controls_and_keybinds.md)) |
+| Mouse Sensitivity | `mouse.camera_orbit_sensitivity` | `float` `0.00`–`1.00`, step `0.05` | `0.40` | Live (`CAM_reload_look_sensitivity()`; disabled in Classic) |
+| Mouse Invert Y | `mouse.camera_orbit_invert_y` | `bool` | `false` | Live (`CAM_reload_look_sensitivity()`; disabled in Classic) |
 | Gamepad Sensitivity | `gamepad.camera_orbit_sensitivity` | `float` `0.00`–`1.00`, step `0.05` | `0.40` | Live (`CAM_reload_look_sensitivity()`) |
 | Gamepad Invert Y | `gamepad.camera_orbit_invert_y` | `bool` | `false` | Live (`CAM_reload_look_sensitivity()`) |
 | Gamepad Stick Deadzone | `gamepad.gameplay_stick_deadzone` | `float` `0.00`–`0.50`, step `0.05` | `0.25` | Live (`input_frame_reload_deadzones()`, applied by `apply_stick_deadzone()`) |
@@ -90,13 +92,14 @@ All Graphics toggles persist immediately and apply live through `AENG_get_detail
 
 `MFX_Voice` stores an unscaled `base_gain` so `MFX_set_volumes_float()` can update `AL_GAIN` on every active OpenAL source immediately, including while paused.
 
-### Game (2–3 rows)
+### Game (3–4 rows)
 
 | Label | Config key | Type / Values | Default | Apply mode |
 |---|---|---|---|---|
 | Scanner Tracking | `game.scanner_follows` | `bool` (`Camera` / `Character`) | `false` (`Camera`) | Live (`PANEL_scanner_poo`) |
 | Intro Movies | `movie.play_movie` | `bool` (`On` / `Off`) | `true` | Immediate write (used on startup / movie playback) |
 | Language | `localization.mod` | `string` (`""` = `English` or mod folder) | `""` | Restart-staged (Main Menu only; shown only when `ext_localization_mods = true`) |
+| About... | — | Sub-view (`Open >`) | — | Opens shared About screen with version, GitHub/Boosty/YouTube links, and source attributions via `SDL_OpenURL()` |
 
 ## Display modes, VSync strategy, and restart-staging flow
 
@@ -149,23 +152,24 @@ Outside `new_game/src/settings/`, edits are restricted to compact hook and sette
 | Area | Files | Purpose |
 |---|---|---|
 | Build & flag | `new_game/CMakeLists.txt`, `feature_flags.h/.cpp` | Compile `settings_core.cpp`/`settings_ui.cpp`; add `ext_settings_menu`. |
-| Config | `engine/io/oc_config.h/.cpp` | Add `exclusive_fullscreen`, `borderless_live`, `fullscreen_width`, `fullscreen_height`, `fov_scale`, and `ultrawide_unlock` defaults/migration and `OC_CONFIG_set_bool()`. |
+| Config | `engine/io/oc_config.h/.cpp` | Add `exclusive_fullscreen`, `borderless_live`, `fullscreen_width`, `fullscreen_height`, `fov_scale`, `ultrawide_unlock`, `controls`, `keybinds_modern`, and `keybinds_classic` defaults/migration and `OC_CONFIG_set_bool()`. |
+| Keybinds | `keybinds/keybinds.h`, `keybinds_core.cpp` | Modern (24-action) & Classic 1999 (16-key) KBM rebinding, conflict swap, and JSON persistence (see [controls_and_keybinds.md](controls_and_keybinds.md)). |
 | FOV & Graphics | `engine/graphics/pipeline/aeng.cpp`, `poly.cpp`, `poly_render.h/.cpp` | Use `SETTINGS_get_fov_scale()`; extend `AENG_get`/`set_detail_levels()` for `stars`, `moon_reflection`, `people_reflection`, and `filter`; add guarded `POLY_reinit_render_states()`. |
 | Ultrawide & FXAA | `backend_opengl/game/core.cpp`, `postprocess/composition.h/.cpp` | Gate `FOV_CAP_ASPECT` clamp on `!SETTINGS_get_ultrawide_unlock()` (keeping `FOV_MIN_ASPECT` unconditional), log display modes (including `Borderless (Live)`) in `OpenDisplay`, and add `composition_set_aa()` / `composition_get_aa()`. |
-| Display & Input | `engine/platform/sdl3_bridge.h/.cpp`, `engine/platform/host.cpp`, `camera/look_sensitivity.h/.cpp`, `engine/input/input_frame.h/.cpp` | Canonical `SDL_WINDOW_FULLSCREEN` (Borderless & Exclusive mode matching), Windows-only `Borderless (Live)` (`SDL_WINDOW_BORDERLESS` at `y - 1`, `h + 1` with drawable height adjustment), `sdl3_display_get_resolutions()` / `sdl3_display_get_fullscreen_resolutions()`, mode-aware `sdl3_gl_configure_vsync()`, `CAM_reload_look_sensitivity()`, `input_frame_reload_deadzones()`, and wire `s_gameplay_deadzone_raw` into `apply_stick_deadzone()`. |
+| Display & Input | `engine/platform/sdl3_bridge.h/.cpp`, `engine/platform/host.cpp`, `camera/look_sensitivity.h/.cpp`, `engine/input/input_frame.h/.cpp` | Canonical `SDL_WINDOW_FULLSCREEN` (Borderless & Exclusive mode matching), Windows-only `Borderless (Live)` (`SDL_WINDOW_BORDERLESS` at `y - 1`, `h + 1` with drawable height adjustment), `sdl3_display_get_resolutions()` / `sdl3_display_get_fullscreen_resolutions()`, `sdl3_open_url()` (`SDL_OpenURL()`), mode-aware `sdl3_gl_configure_vsync()`, `CAM_reload_look_sensitivity()`, `input_frame_reload_deadzones()`, Mouse 4/5 & ISO `<>|` input, and `s_gameplay_deadzone_raw` wiring in `apply_stick_deadzone()`. |
 | Live Audio | `engine/audio/mfx_globals.h`, `mfx.h/.cpp` | Store unscaled `base_gain` on `MFX_Voice` and add `MFX_set_volumes_float()` to update active OpenAL sources live. |
 | Main Menu | `ui/frontend/frontend.h/.cpp` | Add `FE_SETTINGS` (`21`) and 1-line `SETTINGS_frontend_*` hooks. |
-| Pause Menu | `ui/menus/gamemenu_globals.h`, `gamemenu.cpp`, `missions/quicksave.cpp`, `achievements/achievements_ui.cpp` | Widen `GAMEMENU_Menu::word[]` to `GAMEMENU_MAX_WORDS = 10`, add `GAMEMENU_MENU_TYPE_SETTINGS` (`8`), use 30 px compact row pitch for 8 pause items above `QUICKSAVE_draw_menu_body()`, and wire `SETTINGS_pause_*` hooks. |
-| Localization | `tools/localization_testmod/make_testmod.py` | Scan `src/settings/settings_ui.cpp` and `settings_core.cpp` for `LOC_own*` literals. |
+| Pause Menu | `ui/menus/gamemenu_globals.h`, `gamemenu.cpp`, `missions/quicksave.cpp`, `achievements/achievements_ui.cpp` | Widen `GAMEMENU_Menu::word[]` to `GAMEMENU_MAX_WORDS = 10`, add `GAMEMENU_MENU_TYPE_SETTINGS` (`6`, Pause Menu max 7 items after Pause Help removal), gate Pause-cancel interception on `!SETTINGS_is_capturing_input()`, and wire `SETTINGS_pause_*` hooks. |
+| Localization | `tools/localization_testmod/make_testmod.py` | Scan `src/settings/settings_ui.cpp`, `settings_core.cpp`, and `src/keybinds/keybinds_core.cpp` for `LOC_own*` literals. |
 
 ## Localization compatibility
 
-Every user-facing string in `new_game/src/settings/` is a static string literal routed through `LOC_own(...)` (`FONT2D`) or `LOC_own_menu(...)` (`MENUFONT`). `tools/localization_testmod/make_testmod.py` automatically discovers all strings from `src/settings/settings_ui.cpp` and `settings_core.cpp` via `read_settings_strings()`.
+Every user-facing string in `new_game/src/settings/` and `new_game/src/keybinds/` is a static string literal routed through `LOC_own(...)` (`FONT2D`) or `LOC_own_menu(...)` (`MENUFONT`). `tools/localization_testmod/make_testmod.py` automatically discovers all strings from `src/settings/settings_ui.cpp`, `settings_core.cpp`, and `src/keybinds/keybinds_core.cpp` via `read_settings_strings()` and `read_keybinds_strings()`.
 
 ## Out of scope (non-goals)
 
 - **No live window recreation:** Display Mode and Resolution intentionally apply on restart (`HOST_request_restart()`).
 - **No Draw Distance slider:** raising `CurDrawDistance` requires separate work on spawn radii, far facets, and map-edge bounds.
-- **No key/gamepad rebinding UI:** bindings remain defined in `act_*.h`.
+- **No gamepad button rebinding:** Keyboard & Mouse bindings are fully rebindable in `Key Bindings...`; gamepad bindings remain fixed and are shown read-only via Xbox/PlayStation icons.
 - **No mouse cursor interaction inside the Settings menu:** consistent with all other OpenChaos menus.
 - **`original_game/` is never modified.**

@@ -34,12 +34,12 @@ ASCII.
    # English text <TAB> translation
    Options	Pilihan
    Sound	Suara
-   Help	Bantuan
+   SETTINGS	PENGATURAN
    ```
 
-5. **Start the game.** Go to the main menu, then Options, then Language. `Language` lists `English` and `Indonesia`.
-   Pick `Indonesia` and confirm `Apply and restart` (the game saves the choice and restarts automatically).
-6. **After the restart.** The menu now says `PILIHAN` and `SUARA`, and the pause menu says `BANTUAN`.
+5. **Start the game.** Go to the main menu, then Options (Game tab), then Language. `Language` lists `English` and `Indonesia`.
+   Pick `Indonesia` and confirm `Apply & Restart` (the game saves the choice and restarts automatically).
+6. **After the restart.** The menu now says `PILIHAN` and `SUARA`, and the pause menu says `PENGATURAN`.
 
 If nothing changes, read the game's `stderr`: `make r` writes it to `stderr.log` next to the exe, and from a terminal
 `OpenChaos.exe 2> stderr.log` does the same. A loaded mod prints `localization: mymod loaded (3 rows, user folder)`.
@@ -160,10 +160,10 @@ Text OpenChaos added to the game goes through the same table, in context `own` o
 
 | Text | Where | Drawn with |
 |---|---|---|
-| `Help` | pause menu item and help list heading | menu font |
-| `CONTROLS`, `MOVEMENT`, `COMBAT`, `WEAPONS`, `DRIVING`, `OTHER` | help topic titles | menu font |
-| every line of the help bodies | help screens, in `new_game/src/ui/menus/help_content_kbm.cpp`, `_xbox.cpp` and `_ps.cpp` | FONT2D font |
-| `Language`, `Restart to apply`, `Apply and restart`, `Page` | Options / Language submenu | menu font |
+| `Language`, `Restart to apply`, `Apply and restart`, `Page` | legacy Options / Language submenu | menu font |
+| Unified Settings menu labels, hints, modals, Key Bindings UI, and About screen | `new_game/src/settings/settings_ui.cpp` and `settings_core.cpp` (e.g. `SETTINGS`, tab names, setting labels, capture prompts, `ABOUT`, link labels/hints) | FONT2D font (and menu font for `SETTINGS`) |
+| Key Bindings action labels, hints, and section headers | `new_game/src/keybinds/keybinds_core.cpp` (24 Modern + 16 Classic 1999 actions and section headers) | FONT2D font |
+| Achievements UI labels and all 41 achievement titles & hints | `new_game/src/achievements/achievements_ui.cpp` and `achievements_catalog.cpp` (including `Let the World Wait` and `Airborne Assault`) | FONT2D font (and menu font for `ACHIEVEMENTS`) |
 | `Bonus mission unlocked!` | mission map (a hardcoded line of the original game, not in its data files) | FONT2D font |
 | `GAME SAVED`, `GAME LOADED`, `QUICK SAVE CANNOT BE LOADED` | in-mission quick save: panel message after a save or a load | FONT2D font |
 | `QUICK SAVE CANNOT BE LOADED`, `CANNOT SAVE WHILE IN A VEHICLE`, `CANNOT SAVE DURING A FIGHT`, `CANNOT SAVE WHILE AN ENEMY IS ENGAGED`, `CANNOT SAVE DURING A CUTSCENE`, `CANNOT SAVE RIGHT NOW` | in-mission quick save: the line under the pause or mission-failed menu | menu font |
@@ -171,20 +171,18 @@ Text OpenChaos added to the game goes through the same table, in context `own` o
 
 The quick save strings exist only in a build with `ext_in_mission_saves`. Its menu items and the confirm dialog
 (`Save Game`, `Load Game`, `Are you sure?`, `Okay`, `Cancel`) are UI strings of the game, translated through
-`lang_english.txt` keys. Each warning line is its own row, like a help line; the lines are drawn centred and shrunk
+`lang_english.txt` keys. Each warning line is its own row; the lines are drawn centred and shrunk
 together when the widest one is wider than the screen. A quick save panel message longer than one message line
 (299 bytes) stays English with a warning.
 
-- **Help bodies are translated line by line.** Each key is one line of the body, the text between two `\n` in the source,
-  for example `{kb_space} - Jump.`. A long paragraph is one line. An untranslated line stays English, and a line changed
-  in a later version falls back to English alone.
-- **Keep the `{...}` tokens.** They are the button icons. A value must carry the same set, in any order, or that line
-  stays English with a warning. Each input device has its own body, with its own tokens, so all three need rows.
 - **A value with a byte the font lacks stays English**, with a warning. The check is against the font the string is drawn
-  with, so a mod with only `font2d` gets its help text translated but not its help titles.
+  with, so a mod with only `font2d` gets its `FONT2D` strings translated (Settings rows, Key Bindings, Achievements
+  descriptions, quick save panel notices) but not `MENUFONT` titles.
 - Bytes 128 and up come from the mod font. Bytes below 128 keep the look these strings have without a mod, the
-  replacement font on the help screens and the game's font elsewhere, so an untranslated string looks exactly as before.
-  A translated help title that mixes Latin and non-Latin letters mixes the two fonts; prefer one script there.
+  replacement alt font on OpenChaos UI titles and the game's font elsewhere, so an untranslated string looks exactly as
+  before.
+- The legacy Pause Menu `Help` screens and their `{glyph}` tokens have been removed; `make_testmod.py` no longer emits
+  Help strings.
 
 `English` in the Language menu is not translatable: languages are listed under their own names, and this one has to stay
 readable with any mod.
@@ -328,16 +326,16 @@ These surfaces have fixed room and no shrink rule. The game does not check them,
 
 `tools/localization_testmod/make_testmod.py` generates synthetic mods for checking the engine. `--select NAME` writes
 the config key, and `--broken` adds broken sibling folders for the discovery checks. Its header lists the options.
-Nothing it writes goes into the repository: it reads the game data from your copy and the help texts from the source
-tree, and writes to the user data folder.
+Nothing it writes goes into the repository: it reads the game data from your copy and OpenChaos's own UI strings
+(Settings, Key Bindings, Achievements) from the source tree, and writes to the user data folder.
 
 **`--mode index` (default): coverage.** Every key the script can find gets a row: all UI strings but the language name,
 every mission title and briefing, every message of every level, every numbered line of the `text/*.txt` message files
-(not the other languages' `citsez_*.txt`), and OpenChaos's own strings, the help bodies and the quick save strings
-included. The value is the English text with the row's index in front, in angle quotes: `«0»Start New Game`. Each line
-of a multi-line value and each part of a `|` conversation gets the index; `|N` and `{...}` tokens are kept. The quotes
-are bytes 0xAB and 0xBB, and the mod brings a font that defines only these two bytes, drawn as square brackets with a
-bar under them, in both the FONT2D and the menu atlas. In game the text reads `[0]Start New Game`:
+(not the other languages' `citsez_*.txt`), and OpenChaos's own strings (Settings, Key Bindings, Achievements, and quick
+save strings included). The value is the English text with the row's index in front, in angle quotes:
+`«0»Start New Game`. Each line of a multi-line value and each part of a `|` conversation gets the index; `|N` tokens
+are kept. The quotes are bytes 0xAB and 0xBB, and the mod brings a font that defines only these two bytes, drawn as
+square brackets with a bar under them, in both the FONT2D and the menu atlas. In game the text reads `[0]Start New Game`:
 
 | On screen | Meaning |
 |---|---|

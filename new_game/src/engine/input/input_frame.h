@@ -156,13 +156,15 @@ void input_frame_reload_deadzones();
 float input_trigger(SLONG trigger_idx);
 
 // ---- Mouse buttons ----------------------------------------------------------
-// mbtn_idx = MBTN_LEFT / MBTN_MIDDLE / MBTN_RIGHT (0/1/2). Wired from SDL
-// mouse-button events in host.cpp::on_mouse_button — only events that occur
-// AFTER mouse capture is engaged are forwarded; the engagement click itself
-// is consumed by mouse_capture_on_button and never reaches input_frame.
-// On capture disengage (UI overlay open, focus loss), held buttons are
-// scrubbed by input_consume_all_held_until_released so they don't leak
-// across the transition.
+// mbtn_idx = MBTN_LEFT / MBTN_MIDDLE / MBTN_RIGHT / MBTN_X1 / MBTN_X2 (0..4).
+// Wired from SDL mouse-button events in host.cpp::on_mouse_button — only events
+// that occur AFTER mouse capture is engaged are forwarded during gameplay; the
+// engagement click itself is consumed by mouse_capture_on_button and never
+// reaches input_frame. On capture disengage (UI overlay open, focus loss), held
+// buttons are scrubbed by input_consume_all_held_until_released so they don't
+// leak across the transition.
+
+constexpr SLONG INPUT_MBTN_COUNT = 5;
 
 bool input_mouse_btn_held(SLONG mbtn_idx);
 bool input_mouse_btn_just_pressed(SLONG mbtn_idx);
@@ -172,6 +174,10 @@ bool input_mouse_btn_just_released(SLONG mbtn_idx);
 // input_btn_press_pending for the gamepad.
 bool input_mouse_btn_press_pending(SLONG mbtn_idx);
 void input_mouse_btn_consume(SLONG mbtn_idx);
+
+// Force a synthesised release on a mouse button: clears curr, event_held,
+// pressed_during_frame, and press_pending (mirror of input_key_force_release).
+void input_mouse_btn_force_release(SLONG mbtn_idx);
 
 // Read and reset the accumulated vertical wheel-scroll notches since the last
 // consume. > 0 = net scroll up (away from user), < 0 = net scroll down. One
@@ -343,7 +349,7 @@ void input_frame_on_key_down(UBYTE scancode);
 void input_frame_on_key_up(UBYTE scancode);
 
 // Called from host.cpp::on_mouse_button after mouse_capture_on_button has
-// declined to consume the click. button is in MBTN_LEFT/MIDDLE/RIGHT (0/1/2).
+// declined to consume the click. button is in MBTN_LEFT..MBTN_X2 (0..4).
 void input_frame_on_mouse_button_down(SLONG mbtn_idx);
 void input_frame_on_mouse_button_up(SLONG mbtn_idx);
 // Called from host.cpp::on_mouse_wheel. dy is the SDL wheel delta (notches),

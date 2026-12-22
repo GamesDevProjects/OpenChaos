@@ -581,20 +581,6 @@ void LOC_mission_data(MissionData* mdata)
     loc_translate_in_place(mdata->brief, LOC_BRIEF_MAX, "\r\n", "a briefing");
 }
 
-// The {glyph} tokens of a help line, sorted. Help lines draw them as button icons.
-static std::vector<std::string_view> loc_glyph_tokens(std::string_view s)
-{
-    std::vector<std::string_view> tokens;
-    for (size_t open = s.find('{'); open != std::string_view::npos; open = s.find('{', open + 1)) {
-        const size_t close = s.find('}', open);
-        if (close == std::string_view::npos)
-            break;
-        tokens.push_back(s.substr(open, close - open + 1));
-    }
-    std::sort(tokens.begin(), tokens.end());
-    return tokens;
-}
-
 // Logs once per row why an own string stays English.
 static void loc_own_refuse(LocEntry& e, const char* why)
 {
@@ -617,10 +603,6 @@ static std::string loc_own_translate(std::string_view english, bool menu, size_t
         const std::string_view line = english.substr(pos, eol == std::string_view::npos ? eol : eol - pos);
         LocEntry* e = line.empty() ? nullptr : loc_find(line, LOC_SURFACE_OWN);
         bool usable = e != nullptr;
-        if (e && loc_glyph_tokens(line) != loc_glyph_tokens(e->value)) {
-            loc_own_refuse(*e, "the value does not keep the key's {glyph} tokens");
-            usable = false;
-        }
         if (usable && !LOC_font_covers(e->value, menu)) {
             loc_own_refuse(*e, "the mod font lacks a character of this text");
             usable = false;

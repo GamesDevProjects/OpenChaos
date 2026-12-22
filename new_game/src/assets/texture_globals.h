@@ -124,9 +124,9 @@ extern SLONG TEXTURE_page_font2d;
 // the game's font atlas. Built by FONT2D_build_alt_atlas; see POLY_PAGE_FONT2D_ALT.
 extern SLONG TEXTURE_page_font2d_alt;
 // OpenChaos addition: license-clean ENGLISH replacement atlas for the MENU font,
-// used by our always-English menu text (help screens) so it survives a
-// localisation that overwrites olyfont2.tga. Built by MENUFONT_build_alt_atlas;
-// see POLY_PAGE_MENUFONT_ALT.
+// used by our own menu text (Settings, Achievements, quicksave notices, etc.) so
+// it survives a localisation that overwrites olyfont2.tga. Built by
+// MENUFONT_build_alt_atlas; see POLY_PAGE_MENUFONT_ALT.
 extern SLONG TEXTURE_page_menufont_alt;
 // uc_orig: TEXTURE_page_dustwave (fallen/DDEngine/Source/texture.cpp)
 extern SLONG TEXTURE_page_dustwave;

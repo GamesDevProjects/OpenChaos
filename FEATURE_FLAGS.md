@@ -2,7 +2,7 @@
 
 Runtime flags for functionality that differs from the original release.
 
-**All flags are OFF by default** = behavior identical to the original release (vanilla version).
+In GamesDevProjects fork builds (`gamesdev/build`), the released `ext_*` flags are enabled in `new_game/src/feature_flags.cpp` while `cut_bats` stays OFF. Core remaster features added under the cohesive remaster policy — such as KBM key rebinding, Classic 1999 Controls, Pause Menu `Help` removal, and `Settings → Game → About` — ship directly without adding new `ext_*` flags.
 
 ## Flag categories
 
@@ -17,7 +17,7 @@ In the future (stage 13) — a settings UI for enabling experimental features wi
 ## Files
 
 - `new_game/src/feature_flags.h` — flag declarations (struct FeatureFlags)
-- `new_game/src/feature_flags.cpp` — default values (all OFF)
+- `new_game/src/feature_flags.cpp` — default values (`cut_*` OFF; released fork `ext_*` ON on `gamesdev/build`)
 
 ---
 
@@ -50,7 +50,7 @@ Bats are cut enemies. Their spawn code was disabled by MuckyFoot in the pre-rele
 
 The original game saves only campaign progress between missions; its in-mission save code never worked. This flag adds a quick save inside a mission.
 
-**Behavior when enabled:** the pause menu gets **Save game** and, when this level has a quick save, **Load game**; the level-failed screen offers **Load game** when the quick save matches your current campaign progress. One quick save per level, written to the user folder next to the campaign slots (`saves/quicksave_<level>.sav`). Saving is allowed on foot, outside a fight, when no enemy is engaged with the player and outside cutscenes; otherwise the pause menu shows one line saying why. Loading reloads the level and puts every gameplay system back where it was. The menu items use the game's translated strings; the messages are English, and a localization mod (`ext_localization_mods`) can translate them. No key or button is bound, and the Help screens are unchanged.
+**Behavior when enabled:** the pause menu gets **Save game** and, when this level has a quick save, **Load game**; the level-failed screen offers **Load game** when the quick save matches your current campaign progress. One quick save per level, written to the user folder next to the campaign slots (`saves/quicksave_<level>.sav`). Saving is allowed on foot, outside a fight, when no enemy is engaged with the player and outside cutscenes; otherwise the pause menu shows one line saying why. Loading reloads the level and puts every gameplay system back where it was. The menu items use the game's translated strings; the messages are English, and a localization mod (`ext_localization_mods`) can translate them. No key or button is bound; quicksaves remain Pause Menu-only.
 
 **What a load does not restore** (by design): sound and music (they restart), purely visual effects (particles, sparks, debris, decals, screen fades, on-screen text), and the random-number stream.
 
@@ -87,3 +87,27 @@ Restores broken and cut-off scripted cutscenes, conversations, and dialogue chai
 **Behavior when disabled:** all hooks are no-ops and waypoint/dialogue behaviour matches the pre-change engine.
 
 **Where in the code:** `new_game/src/missions/dialogue_fixes.h`, `dialogue_fixes.cpp`, called by compact hooks in `eway.cpp`, `elev.cpp`, and `gamemenu.cpp`.
+
+---
+
+### `ext_extra_missions` — Extra Missions & custom campaign packs
+
+Adds the **Extra Mission** selector in the Main Menu for `pack.json` manifests (such as `hidden_missions` and `counter_strike`) and drop-in native `.sty` storyboard campaigns with isolated saves and quicksaves.
+
+**Where in the code:** `new_game/src/missions/extra_missions*`. Guide: [docs/topics/extra_missions.md](docs/topics/extra_missions.md).
+
+---
+
+### `ext_achievements` — In-game Achievements system
+
+Adds 41 curated gameplay mechanics (13, including Bench Sit `"Let the World Wait"` and Flying Kick `"Airborne Assault"`) and campaign secret (28) achievements with UCPD Field Manual / PS Magazine atlas icons, unlock toasts, Main Menu / Pause Menu browser, quicksave support, cheat protection, and localization mod support.
+
+**Where in the code:** `new_game/src/achievements/`.
+
+---
+
+### `ext_settings_menu` — Unified Settings Menu, Key Bindings, FOV & About
+
+Replaces Main Menu `Options` and adds Pause Menu `Settings` with a 5-tab UI (**Video**, **Graphics**, **Controls**, **Audio**, **Game**), live Field of View and Ultrawide controls, canonical display modes with staged **Apply & Restart**, **Control Scheme** (**Modern** / **Classic 1999**) and 3-column **Key Bindings** sub-view (with read-only Xbox/PlayStation icons), and the **Game → About** screen.
+
+**Where in the code:** `new_game/src/settings/` and `new_game/src/keybinds/`. Guides: [docs/topics/settings_menu.md](docs/topics/settings_menu.md), [docs/topics/controls_and_keybinds.md](docs/topics/controls_and_keybinds.md).

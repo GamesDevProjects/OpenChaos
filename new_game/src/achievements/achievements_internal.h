@@ -24,8 +24,8 @@ void ACHIEVEMENTS_assets_shutdown(void);
 void ACHIEVEMENTS_play_unlock_chime(void);
 
 // Single 1024x1024 RGBA atlas grid geometry (16x16 grid of 64x64 icons):
-//   Slots 0..38  (rows 0..2): unlocked PS Magazine color icons
-//   Slots 48..86 (rows 3..5): locked Field Manual B&W icons
+//   Slots 0..40  (rows 0..2): unlocked PS Magazine color icons
+//   Slots 48..88 (rows 3..5): locked Field Manual B&W icons
 constexpr int ACHIEVEMENTS_ATLAS_PX = 1024;
 constexpr int ACHIEVEMENTS_ATLAS_CELL_PX = 64;
 constexpr int ACHIEVEMENTS_ATLAS_COLS = ACHIEVEMENTS_ATLAS_PX / ACHIEVEMENTS_ATLAS_CELL_PX; // 16

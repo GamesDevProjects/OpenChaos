@@ -17,15 +17,20 @@
 #include "engine/graphics/ui_coords.h"
 #include "engine/input/input_frame.h"
 #include "engine/input/keyboard_globals.h"
+#include "engine/platform/sdl3_bridge.h"
 #include "feature_flags.h"
 #include "game/action_map/act_menu.h"
 #include "game/action_map/input_codes.h"
 #include "game/input_actions.h"
+#include "keybinds/keybinds.h"
 #include "localization/localization.h"
 #include "ui/frontend/frontend.h"
 #include "ui/frontend/frontend_globals.h"
 #include "ui/hud/panel.h"
+#include "ui/input_glyphs/input_glyphs.h"
+#include "ui/input_glyphs/input_prompt_map.h"
 #include "ui/menus/gamemenu_globals.h"
+#include "version.h"
 
 #include <algorithm>
 #include <cmath>
@@ -164,6 +169,69 @@ constexpr int MODAL_OPTION_DISCARD = 1;
 constexpr float PERCENT_SCALE = 100.0f;
 constexpr int PERCENT_ROUND_MAX = 100;
 
+// Sub-view status feedback duration (ms)
+constexpr uint64_t STATUS_FEEDBACK_DURATION_MS = 2500;
+
+// Keyboard scancode scan bounds for Key Bindings capture (0 = none)
+constexpr int KB_CAPTURE_SCANCODE_MIN = 1;
+constexpr int KB_CAPTURE_SCANCODE_MAX = 255;
+
+// Key Bindings sub-view layout (shares outer BOX_X1..BOX_X2 frame)
+constexpr SLONG KB_HDR_TEXT_Y = static_cast<SLONG>(TABS_Y1) + TAB_TEXT_Y_OFFSET;
+constexpr SLONG KB_HDR_LEFT_MAX_PX = 276;
+constexpr SLONG KB_HDR_RIGHT_MAX_PX = 282;
+constexpr SLONG KB_HDR_MIN_SCALE = 176;
+
+constexpr float KB_COL_HDR_Y1 = LIST_Y1;
+constexpr float KB_COL_HDR_Y2 = LIST_Y1 + 22.0f;
+constexpr SLONG KB_COL_HDR_TEXT_Y = static_cast<SLONG>(KB_COL_HDR_Y1) + 4;
+constexpr SLONG KB_COL_HDR_SCALE = 216;
+
+constexpr int KB_LIST_VISIBLE_ROWS = 8;
+constexpr float KB_ROW_Y0 = KB_COL_HDR_Y2 + 4.0f;
+constexpr float KB_ROW_PITCH = 29.0f;
+constexpr float KB_ROW_H = 26.0f;
+constexpr SLONG KB_ROW_TEXT_Y_OFFSET = 6;
+
+constexpr float KB_SCROLL_ARROW_TOP_Y1 = KB_ROW_Y0;
+constexpr float KB_SCROLL_ARROW_BOT_Y2 = KB_ROW_Y0
+    + static_cast<float>(KB_LIST_VISIBLE_ROWS - 1) * KB_ROW_PITCH + KB_ROW_H;
+constexpr float KB_SCROLL_TRACK_Y1 = KB_SCROLL_ARROW_TOP_Y1 + SCROLL_ARROW_H + SCROLL_ARROW_TRACK_GAP;
+constexpr float KB_SCROLL_TRACK_Y2 = KB_SCROLL_ARROW_BOT_Y2 - SCROLL_ARROW_H - SCROLL_ARROW_TRACK_GAP;
+
+constexpr SLONG KB_COL_ACTION_X = ROW_LABEL_X;
+constexpr SLONG KB_COL_ACTION_MAX_PX = 270;
+constexpr float KB_PILL_X1 = 320.0f;
+constexpr float KB_PILL_X2 = 480.0f;
+constexpr float KB_PILL_INSET_Y = 2.0f;
+constexpr SLONG KB_COL_KBM_CX = static_cast<SLONG>((KB_PILL_X1 + KB_PILL_X2) * 0.5f);
+constexpr SLONG KB_PILL_TEXT_MAX_PX = static_cast<SLONG>(KB_PILL_X2 - KB_PILL_X1) - 12;
+constexpr SLONG KB_PILL_MIN_SCALE = 176;
+constexpr SLONG KB_COL_GP_CX = 544;
+constexpr float KB_GLYPH_SINGLE_H = 20.0f;
+constexpr float KB_GLYPH_CHORD_H = 19.0f;
+constexpr float KB_GLYPH_CHORD_GAP = 3.0f;
+constexpr float KB_SECTION_RULE_H = 1.0f;
+constexpr float KB_SECTION_RULE_INSET_X = 12.0f;
+
+// About sub-view layout (shares outer BOX_X1..BOX_X2 frame)
+constexpr SLONG ABOUT_INTRO_Y0 = static_cast<SLONG>(LIST_Y1) + 8;
+constexpr SLONG ABOUT_INTRO_LINE2_Y = ABOUT_INTRO_Y0 + INFO_LINE_PITCH;
+constexpr float ABOUT_PROJECT_LINKS_Y0 = 180.0f;
+constexpr float ABOUT_ROW_PITCH = 26.0f;
+constexpr float ABOUT_ROW_H = 24.0f;
+constexpr SLONG ABOUT_ROW_TEXT_Y_OFFSET = 5;
+constexpr float ABOUT_DIVIDER_Y = 266.0f;
+constexpr float ABOUT_DIVIDER_H = 1.0f;
+constexpr SLONG ABOUT_ATTRIB_HDR_Y = 274;
+constexpr float ABOUT_ATTRIB_LINKS_Y0 = 296.0f;
+constexpr SLONG ABOUT_LABEL_MAX_PX = 232;
+constexpr SLONG ABOUT_URL_RIGHT_X = ROW_VALUE_RIGHT_X;
+constexpr SLONG ABOUT_URL_MAX_PX = 310;
+constexpr SLONG ABOUT_URL_MIN_SCALE = 184;
+constexpr int ABOUT_PROJECT_LINK_COUNT = 3;
+constexpr int ABOUT_TOTAL_LINK_COUNT = 5;
+
 // Palette (0xRRGGBB for FONT2D, 0xAARRGGBB for PANEL_draw_quad)
 constexpr ULONG COL_WHITE = 0xFFFFFFu;
 constexpr ULONG COL_NORMAL = 0xCCD6E0u;
@@ -188,6 +256,7 @@ constexpr ULONG BG_ROW_SEL_DISABLED = 0x58242C36u;
 constexpr ULONG BG_SLIDER_TRACK = 0x961C2634u;
 constexpr ULONG BG_SLIDER_FILL = 0xE03AA8D8u;
 constexpr ULONG BG_SLIDER_FILL_SEL = 0xF055CCFFu;
+constexpr ULONG BG_SLIDER_FILL_DISABLED = 0x90465260u;
 constexpr ULONG BG_SCROLL_TRACK = 0xB8202E40u;
 constexpr ULONG BG_SCROLL_THUMB = 0xE84CC0F0u;
 constexpr ULONG BG_SCROLL_ARROW_ACTIVE = 0xF0FFE088u;
@@ -198,6 +267,15 @@ constexpr ULONG BG_APPLY_BTN_FOCUS = 0xE8A87B1Cu;
 constexpr ULONG BG_MODAL_DIM = 0xA8000000u;
 constexpr ULONG BG_MODAL_BOX = 0xEC0C1422u;
 constexpr ULONG BG_MODAL_BORDER = 0xE8D9A426u;
+constexpr ULONG BG_COL_HDR = 0xB80E1824u;
+constexpr ULONG BG_SECTION_ROW = 0x601A2838u;
+constexpr ULONG BG_SECTION_RULE = 0xA0FFE088u;
+constexpr ULONG BG_BIND_PILL = 0x96141E2Cu;
+constexpr ULONG BG_BIND_PILL_SEL = 0xB81E3248u;
+constexpr ULONG BG_CAPTURE_ROW = 0xA8543C10u;
+constexpr ULONG BG_CAPTURE_PILL = 0xE89C6E14u;
+constexpr ULONG BG_CAPTURE_BORDER = 0xFFFFE088u;
+constexpr ULONG BG_DIVIDER = 0x70586E84u;
 
 // ---------------------------------------------------------------------------
 // Tabs, rows, and UI state
@@ -238,6 +316,8 @@ enum class RowId : int {
     DetailFilter,
 
     // Controls
+    ControlScheme,
+    KeyBindings,
     MouseSensitivity,
     MouseInvertY,
     GamepadSensitivity,
@@ -253,7 +333,40 @@ enum class RowId : int {
     // Game
     ScannerTracking,
     IntroMovies,
-    Language
+    Language,
+    About
+};
+
+enum class SettingsSubView : int {
+    None = 0,
+    KeyBindings = 1,
+    About = 2
+};
+
+enum class KeybindRowKind : int {
+    Section = 0,
+    Action = 1,
+    ResetDefaults = 2
+};
+
+struct KeybindRow {
+    KeybindRowKind kind;
+    int value; // KeybindSection for Section; ModernAction or ClassicAction for Action
+};
+
+struct AboutLinkEntry {
+    const char* display_url;
+    const char* url;
+};
+
+// Exact link order required by REQ-8b: 3 project links (GitHub, Boosty, YouTube)
+// followed by 2 bottom attribution source repository links.
+constexpr AboutLinkEntry k_about_links[ABOUT_TOTAL_LINK_COUNT] = {
+    { "github.com/GamesDevProjects", "https://github.com/GamesDevProjects" },
+    { "boosty.to/gamesdev", "https://boosty.to/gamesdev" },
+    { "youtube.com/@ggamesdev", "https://www.youtube.com/@ggamesdev" },
+    { "github.com/UltimaBeaR/OpenChaos", "https://github.com/UltimaBeaR/OpenChaos" },
+    { "github.com/dizzy2003/MuckyFoot-UrbanChaos", "https://github.com/dizzy2003/MuckyFoot-UrbanChaos" },
 };
 
 struct LanguageChoice {
@@ -300,6 +413,19 @@ struct SettingsUIState {
     // Active tab's visible row list (rebuilt when opening or switching tabs).
     std::vector<RowId> rows;
 
+    // Shared sub-views (Key Bindings and About), identical in Main Menu & Pause.
+    SettingsSubView subview = SettingsSubView::None;
+    std::vector<KeybindRow> kb_rows;
+    int kb_selected = 0;
+    int kb_scroll = 0;
+    bool kb_capturing = false;
+    std::string kb_status_text;
+    uint64_t kb_status_until_ms = 0;
+
+    int about_selected = 0;
+    std::string about_status_text;
+    uint64_t about_status_until_ms = 0;
+
     // Pause Menu auto-repeat timers (reset on each open_settings).
     InputAutoRepeat ar_up;
     InputAutoRepeat ar_down;
@@ -339,13 +465,18 @@ void draw_shadow_centred(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fa
     FONT2D_DrawStringCentred(s, x, y, rgb, scale, POLY_PAGE_FONT2D, fade);
 }
 
-void draw_shadow_right(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
+void draw_shadow_right_scaled(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade, SLONG scale)
 {
     if (!text || !text[0])
         return;
     CBYTE* s = const_cast<CBYTE*>(text);
-    FONT2D_DrawStringRightJustifyNoWrap(s, x + 1, y + 1, COL_SHADOW, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
-    FONT2D_DrawStringRightJustifyNoWrap(s, x, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawStringRightJustifyNoWrap(s, x + 1, y + 1, COL_SHADOW, scale, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawStringRightJustifyNoWrap(s, x, y, rgb, scale, POLY_PAGE_FONT2D, fade);
+}
+
+void draw_shadow_right(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
+{
+    draw_shadow_right_scaled(text, x, y, rgb, fade, SMALL_FONT_SCALE);
 }
 
 void draw_scroll_arrow(float cx, float y_top, bool point_up, ULONG argb)
@@ -612,7 +743,15 @@ bool is_row_disabled(RowId row)
     if (row == RowId::Resolution
         && is_borderless_mode(s_ui.staged_display_mode))
         return true;
+    if ((row == RowId::MouseSensitivity || row == RowId::MouseInvertY)
+        && KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC)
+        return true;
     return false;
+}
+
+bool row_is_action_row(RowId row)
+{
+    return row == RowId::KeyBindings || row == RowId::About;
 }
 
 // ---------------------------------------------------------------------------
@@ -683,6 +822,10 @@ const char* row_label(RowId row)
     case RowId::DetailFilter:
         return LOC_own("Texture Filtering");
 
+    case RowId::ControlScheme:
+        return LOC_own("Control Scheme");
+    case RowId::KeyBindings:
+        return LOC_own("Key Bindings...");
     case RowId::MouseSensitivity:
         return LOC_own("Mouse Sensitivity");
     case RowId::MouseInvertY:
@@ -709,8 +852,46 @@ const char* row_label(RowId row)
         return LOC_own("Intro Movies");
     case RowId::Language:
         return LOC_own("Language");
+    case RowId::About:
+        return LOC_own("About...");
     }
     return "";
+}
+
+const char* about_link_label(int idx)
+{
+    switch (idx) {
+    case 0:
+        return LOC_own("GitHub");
+    case 1:
+        return LOC_own("Boosty");
+    case 2:
+        return LOC_own("YouTube");
+    case 3:
+        return LOC_own("OpenChaos (UltimaBeaR)");
+    case 4:
+        return LOC_own("Original Source (Mike Diskett)");
+    default:
+        return "";
+    }
+}
+
+const char* about_link_hint(int idx)
+{
+    switch (idx) {
+    case 0:
+        return LOC_own("Source code, releases, and our other classic game projects.");
+    case 1:
+        return LOC_own("Support our game restoration work and follow devlogs.");
+    case 2:
+        return LOC_own("Videos, devlogs, and comparisons of our restorations.");
+    case 3:
+        return LOC_own("OpenChaos upstream engine modernization by UltimaBeaR.");
+    case 4:
+        return LOC_own("Original 1999 MuckyFoot Productions Urban Chaos source release.");
+    default:
+        return "";
+    }
 }
 
 const char* row_hint(RowId row)
@@ -721,6 +902,10 @@ const char* row_hint(RowId row)
     if (row == RowId::Resolution
         && is_borderless_mode(s_ui.staged_display_mode))
         return LOC_own("Borderless uses desktop resolution (use Render Scale).");
+
+    if ((row == RowId::MouseSensitivity || row == RowId::MouseInvertY)
+        && KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC)
+        return LOC_own("Modern control scheme only (Classic is keyboard-only).");
 
     switch (row) {
     case RowId::DisplayMode:
@@ -769,6 +954,14 @@ const char* row_hint(RowId row)
     case RowId::DetailFilter:
         return LOC_own("Bilinear texture smoothing or sharp Nearest pixel filtering.");
 
+    case RowId::ControlScheme:
+        if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC)
+            return LOC_own("Classic 1999 keyboard-only tank controls. Gamepad still uses Modern controls.");
+        return LOC_own("Modern camera-relative WASD + mouse controls. Applies live.");
+    case RowId::KeyBindings:
+        if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC)
+            return LOC_own("View and rebind Classic 1999 keyboard controls.");
+        return LOC_own("View and rebind keyboard & mouse controls for the active scheme.");
     case RowId::MouseSensitivity:
         return LOC_own("Mouse camera orbit speed (0%-100%). Applies live.");
     case RowId::MouseInvertY:
@@ -795,6 +988,8 @@ const char* row_hint(RowId row)
         return LOC_own("Play intro and campaign movies automatically.");
     case RowId::Language:
         return LOC_own("Select language mod. Applies on restart.");
+    case RowId::About:
+        return LOC_own("Version info, project links, and credits.");
     }
     return "";
 }
@@ -865,6 +1060,7 @@ bool row_is_boolean_toggle(RowId row)
     case RowId::DetailDirt:
     case RowId::DetailCrinkles:
     case RowId::DetailFilter:
+    case RowId::ControlScheme:
     case RowId::MouseInvertY:
     case RowId::GamepadInvertY:
     case RowId::ScannerTracking:
@@ -976,6 +1172,12 @@ std::string row_value_text(RowId row)
     case RowId::DetailFilter:
         return SETTINGS_get_details().filter ? LOC_own("Bilinear") : LOC_own("Nearest");
 
+    case RowId::ControlScheme:
+        return (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC)
+            ? LOC_own("Classic")
+            : LOC_own("Modern");
+    case RowId::KeyBindings:
+        return LOC_own("Edit >");
     case RowId::MouseSensitivity:
         return format_percent(SETTINGS_get_mouse_sensitivity());
     case RowId::MouseInvertY:
@@ -1009,6 +1211,8 @@ std::string row_value_text(RowId row)
             return s_ui.languages[idx].label;
         }
         return "English";
+    case RowId::About:
+        return LOC_own("Open >");
     }
     return "";
 }
@@ -1051,6 +1255,8 @@ void rebuild_tab_rows(void)
         break;
     case SettingsTab::Controls:
         s_ui.rows = {
+            RowId::ControlScheme,
+            RowId::KeyBindings,
             RowId::MouseSensitivity,
             RowId::MouseInvertY,
             RowId::GamepadSensitivity,
@@ -1073,6 +1279,7 @@ void rebuild_tab_rows(void)
         };
         if (g_feature_flags.ext_localization_mods)
             s_ui.rows.push_back(RowId::Language);
+        s_ui.rows.push_back(RowId::About);
         break;
     case SettingsTab::Count:
         break;
@@ -1109,6 +1316,16 @@ void open_settings(bool in_pause)
     s_ui.apply_bar_focused = false;
     s_ui.modal_open = false;
     s_ui.modal_selection = MODAL_OPTION_APPLY;
+    s_ui.subview = SettingsSubView::None;
+    s_ui.kb_rows.clear();
+    s_ui.kb_selected = 0;
+    s_ui.kb_scroll = 0;
+    s_ui.kb_capturing = false;
+    s_ui.kb_status_text.clear();
+    s_ui.kb_status_until_ms = 0;
+    s_ui.about_selected = 0;
+    s_ui.about_status_text.clear();
+    s_ui.about_status_until_ms = 0;
     s_ui.ar_up = {};
     s_ui.ar_down = {};
     s_ui.ar_left = {};
@@ -1341,6 +1558,18 @@ bool adjust_row_value(RowId row, int dir)
         return true;
     }
 
+    case RowId::ControlScheme: {
+        const ControlScheme next = (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC)
+            ? CONTROL_SCHEME_MODERN
+            : CONTROL_SCHEME_CLASSIC;
+        KEYBINDS_set_scheme(next);
+        return true;
+    }
+
+    case RowId::KeyBindings:
+    case RowId::About:
+        return false;
+
     case RowId::MouseSensitivity: {
         const float cur = SETTINGS_get_mouse_sensitivity();
         const float next = SETTINGS_step_float(cur, dir,
@@ -1494,6 +1723,9 @@ void exit_frontend_settings(void)
     fade_mode = FE_FADE_OUT_BACK;
     FRONTEND_kibble_flurry();
 }
+
+void open_keybinds_subview(void);
+void open_about_subview(void);
 
 // Shared navigation & editing handler used by both Frontend and Pause.
 // `out_res` is non-null only in Frontend mode (for Apply & Restart).
@@ -1651,9 +1883,20 @@ void handle_common_nav(bool nav_up, bool nav_dn, bool nav_lt, bool nav_rt,
     }
 
     // Confirm on a focused row:
+    // - On an action row (Key Bindings..., About...) -> open its sub-view.
     // - On a dirty restart-required row in Main Menu -> open Apply & Restart modal.
     // - On an enabled boolean toggle -> toggle its value.
     if (confirm) {
+        if (!is_row_disabled(cur_row)) {
+            if (cur_row == RowId::KeyBindings) {
+                open_keybinds_subview();
+                return;
+            }
+            if (cur_row == RowId::About) {
+                open_about_subview();
+                return;
+            }
+        }
         if (!s_ui.in_pause && is_row_dirty(cur_row)) {
             s_ui.modal_open = true;
             s_ui.modal_selection = MODAL_OPTION_APPLY;
@@ -1675,11 +1918,766 @@ void handle_common_nav(bool nav_up, bool nav_dn, bool nav_lt, bool nav_rt,
 }
 
 // ---------------------------------------------------------------------------
+// Key Bindings & About sub-view helpers
+// ---------------------------------------------------------------------------
+
+void set_kb_status(const std::string& msg)
+{
+    s_ui.kb_status_text = msg;
+    s_ui.kb_status_until_ms = sdl3_get_ticks() + STATUS_FEEDBACK_DURATION_MS;
+}
+
+bool kb_status_active(void)
+{
+    return !s_ui.kb_status_text.empty() && sdl3_get_ticks() < s_ui.kb_status_until_ms;
+}
+
+void set_about_status(const std::string& msg)
+{
+    s_ui.about_status_text = msg;
+    s_ui.about_status_until_ms = sdl3_get_ticks() + STATUS_FEEDBACK_DURATION_MS;
+}
+
+bool about_status_active(void)
+{
+    return !s_ui.about_status_text.empty() && sdl3_get_ticks() < s_ui.about_status_until_ms;
+}
+
+bool kb_row_selectable(int idx)
+{
+    if (idx < 0 || idx >= static_cast<int>(s_ui.kb_rows.size()))
+        return false;
+    return s_ui.kb_rows[idx].kind != KeybindRowKind::Section;
+}
+
+void kb_clamp_scroll(void)
+{
+    const int n = static_cast<int>(s_ui.kb_rows.size());
+    if (n <= 0) {
+        s_ui.kb_selected = 0;
+        s_ui.kb_scroll = 0;
+        return;
+    }
+
+    s_ui.kb_selected = std::clamp(s_ui.kb_selected, 0, n - 1);
+    if (!kb_row_selectable(s_ui.kb_selected)) {
+        for (int i = s_ui.kb_selected; i < n; ++i) {
+            if (kb_row_selectable(i)) {
+                s_ui.kb_selected = i;
+                break;
+            }
+        }
+    }
+
+    // Keep the section header immediately above the selected row visible when scrolling up.
+    int desired_top = s_ui.kb_selected;
+    if (s_ui.kb_selected > 0 && s_ui.kb_rows[s_ui.kb_selected - 1].kind == KeybindRowKind::Section)
+        desired_top = s_ui.kb_selected - 1;
+
+    if (desired_top < s_ui.kb_scroll)
+        s_ui.kb_scroll = desired_top;
+    if (s_ui.kb_selected >= s_ui.kb_scroll + KB_LIST_VISIBLE_ROWS)
+        s_ui.kb_scroll = s_ui.kb_selected - KB_LIST_VISIBLE_ROWS + 1;
+
+    const int max_scroll = std::max(0, n - KB_LIST_VISIBLE_ROWS);
+    s_ui.kb_scroll = std::clamp(s_ui.kb_scroll, 0, max_scroll);
+}
+
+void rebuild_keybinds_rows(void)
+{
+    s_ui.kb_rows.clear();
+    if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC) {
+        s_ui.kb_rows.push_back({ KeybindRowKind::Section, KEYBIND_SEC_CLASSIC_CORE });
+        for (int i = 0; i < KB_CLS_COUNT; ++i) {
+            const KeybindActionInfo& info = KEYBINDS_classic_info(static_cast<ClassicAction>(i));
+            if (info.section == KEYBIND_SEC_CLASSIC_CORE)
+                s_ui.kb_rows.push_back({ KeybindRowKind::Action, i });
+        }
+        s_ui.kb_rows.push_back({ KeybindRowKind::Section, KEYBIND_SEC_CLASSIC_CAMERA });
+        for (int i = 0; i < KB_CLS_COUNT; ++i) {
+            const KeybindActionInfo& info = KEYBINDS_classic_info(static_cast<ClassicAction>(i));
+            if (info.section == KEYBIND_SEC_CLASSIC_CAMERA)
+                s_ui.kb_rows.push_back({ KeybindRowKind::Action, i });
+        }
+    } else {
+        s_ui.kb_rows.push_back({ KeybindRowKind::Section, KEYBIND_SEC_MODERN_FOOT });
+        for (int i = 0; i < KB_MOD_COUNT; ++i) {
+            const KeybindActionInfo& info = KEYBINDS_modern_info(static_cast<ModernAction>(i));
+            if (info.section == KEYBIND_SEC_MODERN_FOOT)
+                s_ui.kb_rows.push_back({ KeybindRowKind::Action, i });
+        }
+        s_ui.kb_rows.push_back({ KeybindRowKind::Section, KEYBIND_SEC_MODERN_CAR });
+        for (int i = 0; i < KB_MOD_COUNT; ++i) {
+            const KeybindActionInfo& info = KEYBINDS_modern_info(static_cast<ModernAction>(i));
+            if (info.section == KEYBIND_SEC_MODERN_CAR)
+                s_ui.kb_rows.push_back({ KeybindRowKind::Action, i });
+        }
+    }
+    s_ui.kb_rows.push_back({ KeybindRowKind::ResetDefaults, 0 });
+
+    s_ui.kb_selected = 0;
+    s_ui.kb_scroll = 0;
+    kb_clamp_scroll();
+}
+
+void open_keybinds_subview(void)
+{
+    s_ui.subview = SettingsSubView::KeyBindings;
+    s_ui.kb_capturing = false;
+    s_ui.kb_status_text.clear();
+    s_ui.kb_status_until_ms = 0;
+    rebuild_keybinds_rows();
+    MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+}
+
+void open_about_subview(void)
+{
+    s_ui.subview = SettingsSubView::About;
+    s_ui.about_selected = 0;
+    s_ui.about_status_text.clear();
+    s_ui.about_status_until_ms = 0;
+    MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+}
+
+void reset_pause_nav_repeat(void)
+{
+    s_ui.ar_up = {};
+    s_ui.ar_down = {};
+    s_ui.ar_left = {};
+    s_ui.ar_right = {};
+}
+
+void enter_keybind_capture(void)
+{
+    s_ui.kb_capturing = true;
+    s_ui.kb_status_text.clear();
+    s_ui.kb_status_until_ms = 0;
+    // Drain currently held/pending inputs so the Confirm press that opened
+    // capture cannot trigger an immediate rebind on the next frame.
+    input_consume_all_held_until_released();
+    input_last_key_consume();
+    reset_pause_nav_repeat();
+    MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+}
+
+void exit_keybind_capture(void)
+{
+    s_ui.kb_capturing = false;
+    // Drain all held & pending inputs so the bound key/mouse button or Esc
+    // never leaks into menu navigation, confirm, pause-cancel, or gameplay.
+    input_consume_all_held_until_released();
+    input_last_key_consume();
+    reset_pause_nav_repeat();
+}
+
+void commit_captured_bind(KbmBind bind)
+{
+    if (s_ui.kb_selected < 0 || s_ui.kb_selected >= static_cast<int>(s_ui.kb_rows.size())
+        || s_ui.kb_rows[s_ui.kb_selected].kind != KeybindRowKind::Action) {
+        exit_keybind_capture();
+        return;
+    }
+
+    const int action_idx = s_ui.kb_rows[s_ui.kb_selected].value;
+    if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC) {
+        ClassicAction swapped = KB_CLS_COUNT;
+        const bool ok = KEYBINDS_set_classic(static_cast<ClassicAction>(action_idx), bind, &swapped);
+        if (!ok) {
+            if (bind.kind == KBM_BIND_KEY)
+                input_key_consume(bind.code);
+            else if (bind.kind == KBM_BIND_MBTN)
+                input_mouse_btn_consume(bind.code);
+            input_last_key_consume();
+            set_kb_status(LOC_own("Key cannot be bound."));
+            MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+            return;
+        }
+        if (swapped != KB_CLS_COUNT) {
+            set_kb_status(std::string(LOC_own("Swapped with")) + ": " + KEYBINDS_classic_label(swapped));
+        } else {
+            s_ui.kb_status_text.clear();
+            s_ui.kb_status_until_ms = 0;
+        }
+    } else {
+        ModernAction swapped = KB_MOD_COUNT;
+        const bool ok = KEYBINDS_set_modern(static_cast<ModernAction>(action_idx), bind, &swapped);
+        if (!ok) {
+            if (bind.kind == KBM_BIND_KEY)
+                input_key_consume(bind.code);
+            else if (bind.kind == KBM_BIND_MBTN)
+                input_mouse_btn_consume(bind.code);
+            input_last_key_consume();
+            set_kb_status(LOC_own("Key cannot be bound."));
+            MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+            return;
+        }
+        if (swapped != KB_MOD_COUNT) {
+            set_kb_status(std::string(LOC_own("Swapped with")) + ": " + KEYBINDS_modern_label(swapped));
+        } else {
+            s_ui.kb_status_text.clear();
+            s_ui.kb_status_until_ms = 0;
+        }
+    }
+
+    exit_keybind_capture();
+    MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+}
+
+void process_keybind_capture(void)
+{
+    // Escape or Gamepad Cancel aborts capture without modifying the binding.
+    if (input_key_just_pressed(KKEY_ESCAPE) || input_btn_just_pressed(ACT_MENU_CANCEL_GBTN)) {
+        exit_keybind_capture();
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+        return;
+    }
+
+    // F1 is permanently reserved (debug modifier / legend).
+    if (input_key_just_pressed(KKEY_F1)) {
+        input_key_consume(KKEY_F1);
+        input_last_key_consume();
+        set_kb_status(LOC_own("F1 is reserved and cannot be bound."));
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+        return;
+    }
+
+    // Scan keyboard scancodes (1..255).
+    for (int sc = KB_CAPTURE_SCANCODE_MIN; sc <= KB_CAPTURE_SCANCODE_MAX; ++sc) {
+        if (sc == KKEY_ESCAPE || sc == KKEY_F1)
+            continue;
+        if (input_key_just_pressed(sc)) {
+            commit_captured_bind(KBM_key(sc));
+            return;
+        }
+    }
+
+    // Scan mouse buttons (0..INPUT_MBTN_COUNT-1): accepted in Modern, rejected in Classic.
+    for (int btn = 0; btn < INPUT_MBTN_COUNT; ++btn) {
+        if (input_mouse_btn_just_pressed(btn)) {
+            if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC) {
+                input_mouse_btn_consume(btn);
+                set_kb_status(LOC_own("Keyboard only in Classic mode."));
+                MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+                return;
+            }
+            commit_captured_bind(KBM_mbtn(btn));
+            return;
+        }
+    }
+}
+
+void kb_move_selection(int dir)
+{
+    const int n = static_cast<int>(s_ui.kb_rows.size());
+    if (n <= 0 || dir == 0)
+        return;
+
+    int idx = s_ui.kb_selected + dir;
+    while (idx >= 0 && idx < n && !kb_row_selectable(idx))
+        idx += dir;
+
+    if (idx >= 0 && idx < n && idx != s_ui.kb_selected) {
+        s_ui.kb_selected = idx;
+        kb_clamp_scroll();
+        MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+    }
+}
+
+void kb_jump_selection(int target, int fallback_dir)
+{
+    const int n = static_cast<int>(s_ui.kb_rows.size());
+    if (n <= 0)
+        return;
+
+    int idx = std::clamp(target, 0, n - 1);
+    while (idx >= 0 && idx < n && !kb_row_selectable(idx))
+        idx += fallback_dir;
+    if (idx < 0 || idx >= n) {
+        idx = std::clamp(target, 0, n - 1);
+        while (idx >= 0 && idx < n && !kb_row_selectable(idx))
+            idx -= fallback_dir;
+    }
+
+    if (idx >= 0 && idx < n && idx != s_ui.kb_selected) {
+        s_ui.kb_selected = idx;
+        kb_clamp_scroll();
+        MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+    }
+}
+
+void handle_keybinds_nav(bool nav_up, bool nav_dn,
+    bool page_up, bool page_dn, bool home_key, bool end_key,
+    bool confirm, bool cancel)
+{
+    if (cancel) {
+        s_ui.subview = SettingsSubView::None;
+        s_ui.kb_capturing = false;
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+        return;
+    }
+
+    const int n = static_cast<int>(s_ui.kb_rows.size());
+    if (n <= 0)
+        return;
+
+    if (home_key) {
+        kb_jump_selection(0, +1);
+        return;
+    }
+    if (end_key) {
+        kb_jump_selection(n - 1, -1);
+        return;
+    }
+    if (page_up) {
+        kb_jump_selection(s_ui.kb_selected - KB_LIST_VISIBLE_ROWS, -1);
+        return;
+    }
+    if (page_dn) {
+        kb_jump_selection(s_ui.kb_selected + KB_LIST_VISIBLE_ROWS, +1);
+        return;
+    }
+    if (nav_up) {
+        kb_move_selection(-1);
+        return;
+    }
+    if (nav_dn) {
+        kb_move_selection(+1);
+        return;
+    }
+
+    if (confirm && kb_row_selectable(s_ui.kb_selected)) {
+        const KeybindRow& row = s_ui.kb_rows[s_ui.kb_selected];
+        if (row.kind == KeybindRowKind::Action) {
+            enter_keybind_capture();
+        } else if (row.kind == KeybindRowKind::ResetDefaults) {
+            KEYBINDS_reset_active_scheme();
+            set_kb_status(LOC_own("Bindings reset to defaults."));
+            MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+        }
+    }
+}
+
+void handle_about_nav(bool nav_up, bool nav_dn,
+    bool home_key, bool end_key, bool confirm, bool cancel)
+{
+    if (cancel) {
+        s_ui.subview = SettingsSubView::None;
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+        return;
+    }
+
+    if (home_key) {
+        if (s_ui.about_selected != 0) {
+            s_ui.about_selected = 0;
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        }
+        return;
+    }
+    if (end_key) {
+        if (s_ui.about_selected != ABOUT_TOTAL_LINK_COUNT - 1) {
+            s_ui.about_selected = ABOUT_TOTAL_LINK_COUNT - 1;
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        }
+        return;
+    }
+    if (nav_up) {
+        s_ui.about_selected = (s_ui.about_selected - 1 + ABOUT_TOTAL_LINK_COUNT) % ABOUT_TOTAL_LINK_COUNT;
+        MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        return;
+    }
+    if (nav_dn) {
+        s_ui.about_selected = (s_ui.about_selected + 1) % ABOUT_TOTAL_LINK_COUNT;
+        MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        return;
+    }
+    if (confirm) {
+        const int idx = std::clamp(s_ui.about_selected, 0, ABOUT_TOTAL_LINK_COUNT - 1);
+        const bool opened = sdl3_open_url(k_about_links[idx].url);
+        set_about_status(opened ? LOC_own("Opened in browser") : LOC_own("Could not open browser"));
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+    }
+}
+
+float draw_gamepad_glyph_id(const char* id, float x, float y, float line_height, UBYTE alpha)
+{
+    if (!id || !id[0])
+        return 0.0f;
+    const InputGlyph* g = input_glyph_find(id, static_cast<unsigned long>(std::strlen(id)));
+    if (!g)
+        return 0.0f;
+    return input_glyph_draw_cell(g->dev, g->col, g->row, x, y, line_height, alpha);
+}
+
+void render_keybinds_subview(float alpha_factor, bool in_pause)
+{
+    PolyPage::UIModeScope _ui_scope(ui_coords::UIAnchor::CENTER_CENTER);
+
+    const SWORD text_fade = static_cast<SWORD>(std::clamp(
+        static_cast<int>((1.0f - alpha_factor) * MAX_BYTE_F), 0, MAX_BYTE_I));
+    const UBYTE glyph_alpha = static_cast<UBYTE>(std::clamp(
+        static_cast<int>(std::lround(alpha_factor * static_cast<float>(INPUT_GLYPH_ALPHA_OPAQUE))),
+        0, static_cast<int>(INPUT_GLYPH_ALPHA_OPAQUE)));
+    const ULONG bg_panel = in_pause ? BG_PANEL_PAUSE : BG_PANEL_FE;
+    const ULONG bg_detail = in_pause ? BG_DETAIL_PAUSE : BG_DETAIL_FE;
+    const bool is_classic = (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC);
+
+    const int n = static_cast<int>(s_ui.kb_rows.size());
+    const bool scrollable = (n > KB_LIST_VISIBLE_ROWS);
+    const float row_hl_right_x = scrollable ? ROW_HL_RIGHT_SCROLL_X : (BOX_X2 - BOX_PAD_X);
+    kb_clamp_scroll();
+
+    // ---- Pass 1: Panels, column header strip, rows, pills, scrollbar ------
+    PANEL_draw_quad(BOX_X1, TABS_Y1, BOX_X2, TABS_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_panel, alpha_factor));
+    PANEL_draw_quad(BOX_X1, LIST_Y1, BOX_X2, LIST_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_panel, alpha_factor));
+    PANEL_draw_quad(BOX_X1, INFO_Y1, BOX_X2, INFO_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_detail, alpha_factor));
+
+    PANEL_draw_quad(BOX_X1 + BOX_PAD_X, KB_COL_HDR_Y1 + 1.0f, BOX_X2 - BOX_PAD_X, KB_COL_HDR_Y2,
+        POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_COL_HDR, alpha_factor));
+
+    const int visible = std::min(n - s_ui.kb_scroll, KB_LIST_VISIBLE_ROWS);
+    for (int r = 0; r < visible; ++r) {
+        const int list_idx = s_ui.kb_scroll + r;
+        const KeybindRow& row = s_ui.kb_rows[list_idx];
+        const bool is_sel = (list_idx == s_ui.kb_selected);
+        const bool is_cap = is_sel && s_ui.kb_capturing && (row.kind == KeybindRowKind::Action);
+        const float ry = KB_ROW_Y0 + static_cast<float>(r) * KB_ROW_PITCH;
+
+        if (row.kind == KeybindRowKind::Section) {
+            PANEL_draw_quad(BOX_X1 + BOX_PAD_X, ry + 1.0f, row_hl_right_x, ry + KB_ROW_H - 1.0f,
+                POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_SECTION_ROW, alpha_factor));
+            PANEL_draw_quad(BOX_X1 + KB_SECTION_RULE_INSET_X, ry + KB_ROW_H - KB_SECTION_RULE_H,
+                row_hl_right_x - KB_SECTION_RULE_INSET_X * 0.5f, ry + KB_ROW_H,
+                POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_SECTION_RULE, alpha_factor));
+        } else if (row.kind == KeybindRowKind::Action) {
+            if (is_sel) {
+                PANEL_draw_quad(BOX_X1 + BOX_PAD_X, ry, row_hl_right_x, ry + KB_ROW_H,
+                    POLY_PAGE_COLOUR_ALPHA,
+                    scale_alpha(is_cap ? BG_CAPTURE_ROW : BG_ROW_SEL, alpha_factor));
+            }
+
+            const float py1 = ry + KB_PILL_INSET_Y;
+            const float py2 = ry + KB_ROW_H - KB_PILL_INSET_Y;
+            const ULONG pill_col = is_cap
+                ? BG_CAPTURE_PILL
+                : (is_sel ? BG_BIND_PILL_SEL : BG_BIND_PILL);
+            PANEL_draw_quad(KB_PILL_X1, py1, KB_PILL_X2, py2,
+                POLY_PAGE_COLOUR_ALPHA, scale_alpha(pill_col, alpha_factor));
+
+            if (is_cap) {
+                const ULONG bcol = scale_alpha(BG_CAPTURE_BORDER, alpha_factor);
+                PANEL_draw_quad(KB_PILL_X1, py1, KB_PILL_X2, py1 + BORDER_THICKNESS, POLY_PAGE_COLOUR_ALPHA, bcol);
+                PANEL_draw_quad(KB_PILL_X1, py2 - BORDER_THICKNESS, KB_PILL_X2, py2, POLY_PAGE_COLOUR_ALPHA, bcol);
+                PANEL_draw_quad(KB_PILL_X1, py1, KB_PILL_X1 + BORDER_THICKNESS, py2, POLY_PAGE_COLOUR_ALPHA, bcol);
+                PANEL_draw_quad(KB_PILL_X2 - BORDER_THICKNESS, py1, KB_PILL_X2, py2, POLY_PAGE_COLOUR_ALPHA, bcol);
+            }
+        } else if (row.kind == KeybindRowKind::ResetDefaults && is_sel) {
+            PANEL_draw_quad(BOX_X1 + BOX_PAD_X, ry, row_hl_right_x, ry + KB_ROW_H,
+                POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_ROW_SEL, alpha_factor));
+        }
+    }
+
+    if (scrollable) {
+        const float track_h = KB_SCROLL_TRACK_Y2 - KB_SCROLL_TRACK_Y1;
+        const float thumb_h = std::max(SCROLLBAR_MIN_THUMB_H,
+            track_h * (static_cast<float>(KB_LIST_VISIBLE_ROWS) / static_cast<float>(n)));
+        const int max_scroll = n - KB_LIST_VISIBLE_ROWS;
+        const float scroll_frac = (max_scroll > 0)
+            ? (static_cast<float>(s_ui.kb_scroll) / static_cast<float>(max_scroll))
+            : 0.0f;
+        const float thumb_y1 = KB_SCROLL_TRACK_Y1 + (track_h - thumb_h) * scroll_frac;
+        const float thumb_y2 = thumb_y1 + thumb_h;
+
+        PANEL_draw_quad(SCROLLBAR_X1, KB_SCROLL_TRACK_Y1, SCROLLBAR_X2, KB_SCROLL_TRACK_Y2,
+            POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_SCROLL_TRACK, alpha_factor));
+        PANEL_draw_quad(SCROLLBAR_X1, thumb_y1, SCROLLBAR_X2, thumb_y2,
+            POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_SCROLL_THUMB, alpha_factor));
+
+        const bool has_above = (s_ui.kb_scroll > 0);
+        const bool has_below = (s_ui.kb_scroll + KB_LIST_VISIBLE_ROWS < n);
+        draw_scroll_arrow(SCROLLBAR_CENTRE_X, KB_SCROLL_ARROW_TOP_Y1, /*point_up=*/true,
+            scale_alpha(has_above ? BG_SCROLL_ARROW_ACTIVE : BG_SCROLL_ARROW_DIM, alpha_factor));
+        draw_scroll_arrow(SCROLLBAR_CENTRE_X, KB_SCROLL_ARROW_BOT_Y2 - SCROLL_ARROW_H, /*point_up=*/false,
+            scale_alpha(has_below ? BG_SCROLL_ARROW_ACTIVE : BG_SCROLL_ARROW_DIM, alpha_factor));
+    }
+
+    POLY_frame_draw(UC_FALSE, UC_FALSE);
+    POLY_frame_init(UC_FALSE, UC_FALSE);
+
+    // ---- Pass 2: Header, columns, rows, Xbox/PS glyphs, hints, footer -----
+    if (in_pause) {
+        MENUFONT_AltScope _alt_font;
+        MENUFONT_fadein_draw(VIRTUAL_CENTRE_X, PAUSE_TITLE_Y, MAX_BYTE_I, LOC_own_menu("SETTINGS"));
+    }
+
+    // Header bar showing active scheme (+ Classic-mode gamepad note)
+    const char* hdr_title = is_classic
+        ? LOC_own("KEY BINDINGS: CLASSIC (1999)")
+        : LOC_own("KEY BINDINGS: MODERN");
+    const SLONG hdr_scale = fit_font_scale(hdr_title, KB_HDR_LEFT_MAX_PX, SMALL_FONT_SCALE, KB_HDR_MIN_SCALE);
+    const std::string hdr_fit = truncate_to_px_scaled(hdr_title, KB_HDR_LEFT_MAX_PX, hdr_scale);
+    draw_shadow_text(hdr_fit.c_str(), ROW_LABEL_X, KB_HDR_TEXT_Y + scaled_text_y_adjust(hdr_scale),
+        COL_GOLD, text_fade, hdr_scale);
+
+    if (is_classic) {
+        const char* gp_note = LOC_own("Gamepad always uses Modern controls");
+        const SLONG note_scale = fit_font_scale(gp_note, KB_HDR_RIGHT_MAX_PX, KB_COL_HDR_SCALE, KB_HDR_MIN_SCALE);
+        const std::string note_fit = truncate_to_px_scaled(gp_note, KB_HDR_RIGHT_MAX_PX, note_scale);
+        draw_shadow_right_scaled(note_fit.c_str(), ROW_VALUE_RIGHT_X,
+            KB_HDR_TEXT_Y + scaled_text_y_adjust(note_scale), COL_DIM, text_fade, note_scale);
+    }
+
+    // Column headers
+    const SLONG col_hdr_y = KB_COL_HDR_TEXT_Y + scaled_text_y_adjust(KB_COL_HDR_SCALE);
+    draw_shadow_text(LOC_own("ACTION"), KB_COL_ACTION_X, col_hdr_y, COL_DIM, text_fade, KB_COL_HDR_SCALE);
+    draw_shadow_centred(is_classic ? LOC_own("KEY") : LOC_own("KEY / MOUSE"),
+        KB_COL_KBM_CX, col_hdr_y, COL_DIM, text_fade, KB_COL_HDR_SCALE);
+    draw_shadow_centred(LOC_own("GAMEPAD"), KB_COL_GP_CX, col_hdr_y, COL_DIM, text_fade, KB_COL_HDR_SCALE);
+
+    // Rows
+    const GlyphDevice active_gp_dev = input_glyph_active_gamepad_device();
+    for (int r = 0; r < visible; ++r) {
+        const int list_idx = s_ui.kb_scroll + r;
+        const KeybindRow& row = s_ui.kb_rows[list_idx];
+        const bool is_sel = (list_idx == s_ui.kb_selected);
+        const bool is_cap = is_sel && s_ui.kb_capturing && (row.kind == KeybindRowKind::Action);
+        const float ry = KB_ROW_Y0 + static_cast<float>(r) * KB_ROW_PITCH;
+        const SLONG text_y = static_cast<SLONG>(ry) + KB_ROW_TEXT_Y_OFFSET;
+
+        if (row.kind == KeybindRowKind::Section) {
+            const char* sec_lbl = KEYBINDS_section_label(static_cast<KeybindSection>(row.value));
+            draw_shadow_text(sec_lbl, KB_COL_ACTION_X, text_y, COL_GOLD, text_fade);
+        } else if (row.kind == KeybindRowKind::Action) {
+            const char* act_lbl = is_classic
+                ? KEYBINDS_classic_label(static_cast<ClassicAction>(row.value))
+                : KEYBINDS_modern_label(static_cast<ModernAction>(row.value));
+            const std::string lbl_fit = truncate_to_px(act_lbl, KB_COL_ACTION_MAX_PX);
+            draw_shadow_text(lbl_fit.c_str(), KB_COL_ACTION_X, text_y,
+                is_sel ? COL_WHITE : COL_NORMAL, text_fade);
+
+            // Key / Mouse pill text
+            const KbmBind bind = is_classic
+                ? KEYBINDS_get_classic(static_cast<ClassicAction>(row.value))
+                : KEYBINDS_get_modern(static_cast<ModernAction>(row.value));
+            const char* bind_text = is_cap ? LOC_own("PRESS KEY...") : KEYBINDS_format_bind(bind);
+            const SLONG pill_scale = fit_font_scale(bind_text, KB_PILL_TEXT_MAX_PX, SMALL_FONT_SCALE, KB_PILL_MIN_SCALE);
+            const std::string pill_fit = truncate_to_px_scaled(bind_text, KB_PILL_TEXT_MAX_PX, pill_scale);
+            const ULONG pill_text_col = is_cap
+                ? COL_WHITE
+                : (bind.kind == KBM_BIND_NONE ? COL_MUTED : (is_sel ? COL_ACCENT : COL_WHITE));
+            draw_shadow_centred(pill_fit.c_str(), KB_COL_KBM_CX,
+                text_y + scaled_text_y_adjust(pill_scale), pill_text_col, text_fade, pill_scale);
+
+            // Gamepad Xbox / PlayStation glyph column (read-only, full opacity via input_glyph_draw_cell)
+            const KeybindActionInfo& info = is_classic
+                ? KEYBINDS_classic_info(static_cast<ClassicAction>(row.value))
+                : KEYBINDS_modern_info(static_cast<ModernAction>(row.value));
+            const char* id1 = (active_gp_dev == GLYPH_DEV_PS) ? info.glyph_ps_primary : info.glyph_xbox_primary;
+            const char* id2 = (active_gp_dev == GLYPH_DEV_PS) ? info.glyph_ps_secondary : info.glyph_xbox_secondary;
+
+            if (!id1) {
+                draw_shadow_centred("--", KB_COL_GP_CX, text_y, COL_MUTED, text_fade);
+            } else if (!id2) {
+                const float adv = input_glyph_cell_advance(KB_GLYPH_SINGLE_H);
+                const float gx = static_cast<float>(KB_COL_GP_CX) - adv * 0.5f;
+                const float gy = ry + (KB_ROW_H - KB_GLYPH_SINGLE_H) * 0.5f;
+                draw_gamepad_glyph_id(id1, gx, gy, KB_GLYPH_SINGLE_H, glyph_alpha);
+            } else {
+                // 2-icon chord (Grenade: D-pad Up + D-pad Right)
+                const float adv = input_glyph_cell_advance(KB_GLYPH_CHORD_H);
+                const float plus_w = static_cast<float>(measure_text_px("+"));
+                const float total_w = adv + KB_GLYPH_CHORD_GAP + plus_w + KB_GLYPH_CHORD_GAP + adv;
+                const float x1 = static_cast<float>(KB_COL_GP_CX) - total_w * 0.5f;
+                const float x_plus = x1 + adv + KB_GLYPH_CHORD_GAP;
+                const float x2 = x_plus + plus_w + KB_GLYPH_CHORD_GAP;
+                const float gy = ry + (KB_ROW_H - KB_GLYPH_CHORD_H) * 0.5f;
+                draw_gamepad_glyph_id(id1, x1, gy, KB_GLYPH_CHORD_H, glyph_alpha);
+                draw_shadow_text("+", static_cast<SLONG>(x_plus), text_y, COL_DIM, text_fade);
+                draw_gamepad_glyph_id(id2, x2, gy, KB_GLYPH_CHORD_H, glyph_alpha);
+            }
+        } else if (row.kind == KeybindRowKind::ResetDefaults) {
+            const char* reset_raw = LOC_own("Reset to Defaults");
+            const std::string reset_str = is_sel
+                ? (std::string("> ") + reset_raw + " <")
+                : std::string(reset_raw);
+            draw_shadow_centred(reset_str.c_str(), VIRTUAL_CENTRE_X, text_y,
+                is_sel ? COL_GOLD : COL_NORMAL, text_fade);
+        }
+    }
+
+    // Info / hint strip
+    const char* active_hint = "";
+    if (s_ui.kb_selected >= 0 && s_ui.kb_selected < n) {
+        const KeybindRow& sel = s_ui.kb_rows[s_ui.kb_selected];
+        if (sel.kind == KeybindRowKind::Action) {
+            active_hint = is_classic
+                ? KEYBINDS_classic_hint(static_cast<ClassicAction>(sel.value))
+                : KEYBINDS_modern_hint(static_cast<ModernAction>(sel.value));
+        } else if (sel.kind == KeybindRowKind::ResetDefaults) {
+            active_hint = is_classic
+                ? LOC_own("Restore all Classic 1999 key bindings to their default values.")
+                : LOC_own("Restore all Modern key bindings to their default values.");
+        }
+    }
+
+    if (s_ui.kb_capturing) {
+        const char* prompt = is_classic
+            ? LOC_own("Press a key (Esc to cancel)")
+            : LOC_own("Press key or mouse button (Esc to cancel)");
+        draw_shadow_text(truncate_to_px(prompt, INFO_WRAP_W).c_str(), INFO_TEXT_X, INFO_LINE0_Y, COL_GOLD, text_fade);
+
+        if (kb_status_active()) {
+            draw_shadow_text(truncate_to_px(s_ui.kb_status_text, INFO_WRAP_W).c_str(),
+                INFO_TEXT_X, INFO_LINE0_Y + INFO_LINE_PITCH, COL_ACCENT, text_fade);
+        } else {
+            draw_shadow_text(truncate_to_px(active_hint, INFO_WRAP_W).c_str(),
+                INFO_TEXT_X, INFO_LINE0_Y + INFO_LINE_PITCH, COL_DIM, text_fade);
+        }
+    } else if (kb_status_active()) {
+        draw_shadow_text(truncate_to_px(s_ui.kb_status_text, INFO_WRAP_W).c_str(),
+            INFO_TEXT_X, INFO_LINE0_Y, COL_GOLD, text_fade);
+        draw_shadow_text(truncate_to_px(active_hint, INFO_WRAP_W).c_str(),
+            INFO_TEXT_X, INFO_LINE0_Y + INFO_LINE_PITCH, COL_DIM, text_fade);
+    } else {
+        const std::vector<std::string> lines = wrap_text_lines(active_hint, INFO_WRAP_W, 2);
+        for (size_t li = 0; li < lines.size(); ++li) {
+            draw_shadow_text(lines[li].c_str(), INFO_TEXT_X,
+                INFO_LINE0_Y + static_cast<SLONG>(li) * INFO_LINE_PITCH, COL_DIM, text_fade);
+        }
+    }
+
+    // Footer legend
+    const char* footer_text = s_ui.kb_capturing
+        ? (is_classic
+            ? LOC_own("PRESS ANY KEY TO BIND  ESC: CANCEL")
+            : LOC_own("PRESS ANY KEY OR MOUSE BUTTON TO BIND  ESC: CANCEL"))
+        : LOC_own("UP/DOWN: SELECT  ENTER: REBIND  ESC: BACK");
+    const SLONG footer_scale = fit_font_scale(footer_text, FOOTER_MAX_W, FOOTER_BASE_SCALE, FOOTER_MIN_SCALE);
+    const std::string footer_fit = truncate_to_px_scaled(footer_text, FOOTER_MAX_W, footer_scale);
+    draw_shadow_centred(footer_fit.c_str(), VIRTUAL_CENTRE_X,
+        FOOTER_Y + scaled_text_y_adjust(footer_scale), COL_FOOTER, text_fade, footer_scale);
+
+    POLY_frame_draw(UC_FALSE, UC_FALSE);
+    POLY_frame_init(UC_FALSE, UC_FALSE);
+}
+
+float about_link_row_y(int idx)
+{
+    if (idx < ABOUT_PROJECT_LINK_COUNT)
+        return ABOUT_PROJECT_LINKS_Y0 + static_cast<float>(idx) * ABOUT_ROW_PITCH;
+    return ABOUT_ATTRIB_LINKS_Y0 + static_cast<float>(idx - ABOUT_PROJECT_LINK_COUNT) * ABOUT_ROW_PITCH;
+}
+
+void render_about_subview(float alpha_factor, bool in_pause)
+{
+    PolyPage::UIModeScope _ui_scope(ui_coords::UIAnchor::CENTER_CENTER);
+
+    const SWORD text_fade = static_cast<SWORD>(std::clamp(
+        static_cast<int>((1.0f - alpha_factor) * MAX_BYTE_F), 0, MAX_BYTE_I));
+    const ULONG bg_panel = in_pause ? BG_PANEL_PAUSE : BG_PANEL_FE;
+    const ULONG bg_detail = in_pause ? BG_DETAIL_PAUSE : BG_DETAIL_FE;
+    const int sel_idx = std::clamp(s_ui.about_selected, 0, ABOUT_TOTAL_LINK_COUNT - 1);
+
+    // ---- Pass 1: Panels, selected link highlight, attribution divider -----
+    PANEL_draw_quad(BOX_X1, TABS_Y1, BOX_X2, TABS_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_panel, alpha_factor));
+    PANEL_draw_quad(BOX_X1, LIST_Y1, BOX_X2, LIST_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_panel, alpha_factor));
+    PANEL_draw_quad(BOX_X1, INFO_Y1, BOX_X2, INFO_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_detail, alpha_factor));
+
+    const float sel_y = about_link_row_y(sel_idx);
+    PANEL_draw_quad(BOX_X1 + BOX_PAD_X, sel_y, BOX_X2 - BOX_PAD_X, sel_y + ABOUT_ROW_H,
+        POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_ROW_SEL, alpha_factor));
+
+    PANEL_draw_quad(BOX_X1 + KB_SECTION_RULE_INSET_X, ABOUT_DIVIDER_Y,
+        BOX_X2 - KB_SECTION_RULE_INSET_X, ABOUT_DIVIDER_Y + ABOUT_DIVIDER_H,
+        POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_DIVIDER, alpha_factor));
+
+    POLY_frame_draw(UC_FALSE, UC_FALSE);
+    POLY_frame_init(UC_FALSE, UC_FALSE);
+
+    // ---- Pass 2: Header, intro copy, project & attribution links, footer --
+    if (in_pause) {
+        MENUFONT_AltScope _alt_font;
+        MENUFONT_fadein_draw(VIRTUAL_CENTRE_X, PAUSE_TITLE_Y, MAX_BYTE_I, LOC_own_menu("SETTINGS"));
+    }
+
+    draw_shadow_text(LOC_own("ABOUT"), ROW_LABEL_X, KB_HDR_TEXT_Y, COL_GOLD, text_fade);
+
+    const std::string ver_str = std::string("OpenChaos v") + OPENCHAOS_VERSION;
+    draw_shadow_right(ver_str.c_str(), ROW_VALUE_RIGHT_X, KB_HDR_TEXT_Y, COL_ACCENT, text_fade);
+
+    // Intro copy
+    draw_shadow_text(truncate_to_px(LOC_own("We restore classic games."), INFO_WRAP_W).c_str(),
+        ROW_LABEL_X, ABOUT_INTRO_Y0, COL_WHITE, text_fade);
+
+    const std::vector<std::string> intro_lines = wrap_text_lines(
+        LOC_own("If you want to see what else we make or support the project, here are our links:"),
+        INFO_WRAP_W, 2);
+    for (size_t li = 0; li < intro_lines.size(); ++li) {
+        draw_shadow_text(intro_lines[li].c_str(), ROW_LABEL_X,
+            ABOUT_INTRO_LINE2_Y + static_cast<SLONG>(li) * INFO_LINE_PITCH, COL_NORMAL, text_fade);
+    }
+
+    // Attribution section header
+    draw_shadow_text(LOC_own("Based on:"), ROW_LABEL_X, ABOUT_ATTRIB_HDR_Y, COL_GOLD, text_fade);
+
+    // All 5 clickable link rows (0..2 project links, 3..4 attribution source repos)
+    for (int i = 0; i < ABOUT_TOTAL_LINK_COUNT; ++i) {
+        const bool is_sel = (i == sel_idx);
+        const SLONG text_y = static_cast<SLONG>(about_link_row_y(i)) + ABOUT_ROW_TEXT_Y_OFFSET;
+
+        std::string lbl = about_link_label(i);
+        if (is_sel)
+            lbl = "> " + lbl;
+        const std::string lbl_fit = truncate_to_px(lbl, ABOUT_LABEL_MAX_PX);
+        draw_shadow_text(lbl_fit.c_str(), ROW_LABEL_X, text_y,
+            is_sel ? COL_GOLD : COL_NORMAL, text_fade);
+
+        const char* disp_url = k_about_links[i].display_url;
+        const SLONG url_scale = fit_font_scale(disp_url, ABOUT_URL_MAX_PX, SMALL_FONT_SCALE, ABOUT_URL_MIN_SCALE);
+        const std::string url_fit = truncate_to_px_scaled(disp_url, ABOUT_URL_MAX_PX, url_scale);
+        draw_shadow_right_scaled(url_fit.c_str(), ABOUT_URL_RIGHT_X,
+            text_y + scaled_text_y_adjust(url_scale),
+            is_sel ? COL_ACCENT : COL_DIM, text_fade, url_scale);
+    }
+
+    // Info strip: feedback or description + full URL
+    if (about_status_active()) {
+        draw_shadow_text(truncate_to_px(s_ui.about_status_text, INFO_WRAP_W).c_str(),
+            INFO_TEXT_X, INFO_LINE0_Y, COL_GOLD, text_fade);
+        draw_shadow_text(truncate_to_px(k_about_links[sel_idx].url, INFO_WRAP_W).c_str(),
+            INFO_TEXT_X, INFO_LINE0_Y + INFO_LINE_PITCH, COL_DIM, text_fade);
+    } else {
+        draw_shadow_text(truncate_to_px(about_link_hint(sel_idx), INFO_WRAP_W).c_str(),
+            INFO_TEXT_X, INFO_LINE0_Y, COL_DIM, text_fade);
+        draw_shadow_text(truncate_to_px(k_about_links[sel_idx].url, INFO_WRAP_W).c_str(),
+            INFO_TEXT_X, INFO_LINE0_Y + INFO_LINE_PITCH, COL_ACCENT, text_fade);
+    }
+
+    // Footer legend
+    const char* footer_text = LOC_own("UP/DOWN: SELECT  ENTER: OPEN LINK  ESC: BACK");
+    const SLONG footer_scale = fit_font_scale(footer_text, FOOTER_MAX_W, FOOTER_BASE_SCALE, FOOTER_MIN_SCALE);
+    const std::string footer_fit = truncate_to_px_scaled(footer_text, FOOTER_MAX_W, footer_scale);
+    draw_shadow_centred(footer_fit.c_str(), VIRTUAL_CENTRE_X,
+        FOOTER_Y + scaled_text_y_adjust(footer_scale), COL_FOOTER, text_fade, footer_scale);
+
+    POLY_frame_draw(UC_FALSE, UC_FALSE);
+    POLY_frame_init(UC_FALSE, UC_FALSE);
+}
+
+// ---------------------------------------------------------------------------
 // Shared renderer (640x480 virtual space via PANEL_draw_quad + FONT2D)
 // ---------------------------------------------------------------------------
 
 void render_settings_shared(float alpha_factor, bool in_pause)
 {
+    if (s_ui.subview == SettingsSubView::KeyBindings) {
+        render_keybinds_subview(alpha_factor, in_pause);
+        return;
+    }
+    if (s_ui.subview == SettingsSubView::About) {
+        render_about_subview(alpha_factor, in_pause);
+        return;
+    }
+
     PolyPage::UIModeScope _ui_scope(ui_coords::UIAnchor::CENTER_CENTER);
 
     const SWORD text_fade = static_cast<SWORD>(std::clamp(
@@ -1749,9 +2747,12 @@ void render_settings_shared(float alpha_factor, bool in_pause)
                 POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_SLIDER_TRACK, alpha_factor));
             const float clamped_frac = std::clamp(slider_frac, 0.0f, 1.0f);
             if (clamped_frac > 0.0f) {
+                const ULONG fill_col = disabled
+                    ? BG_SLIDER_FILL_DISABLED
+                    : (is_sel ? BG_SLIDER_FILL_SEL : BG_SLIDER_FILL);
                 PANEL_draw_quad(SLIDER_X1, sy, SLIDER_X1 + SLIDER_W * clamped_frac, sy + SLIDER_H,
                     POLY_PAGE_COLOUR_ALPHA,
-                    scale_alpha(is_sel ? BG_SLIDER_FILL_SEL : BG_SLIDER_FILL, alpha_factor));
+                    scale_alpha(fill_col, alpha_factor));
             }
         }
     }
@@ -1827,12 +2828,13 @@ void render_settings_shared(float alpha_factor, bool in_pause)
         draw_shadow_text(lbl_fit.c_str(), ROW_LABEL_X, text_y, label_col, text_fade);
 
         std::string val_str = row_value_text(row);
-        if (is_sel && !disabled)
+        const bool is_action = row_is_action_row(row);
+        if (is_sel && !disabled && !is_action)
             val_str = "< " + val_str + " >";
 
         const ULONG val_col = disabled
             ? COL_MUTED
-            : (dirty ? COL_GOLD : (is_sel ? COL_ACCENT : COL_WHITE));
+            : (dirty ? COL_GOLD : (is_action ? (is_sel ? COL_GOLD : COL_ACCENT) : (is_sel ? COL_ACCENT : COL_WHITE)));
         draw_shadow_right(val_str.c_str(), row_val_right_x, text_y, val_col, text_fade);
 
         if (dirty) {
@@ -1994,6 +2996,12 @@ bool SETTINGS_frontend_handle_input(SLONG input, UBYTE any_button, UBYTE* out_re
     if ((fade_mode & FE_FADE_OUT_MASK) == FE_FADE_OUT_STATE)
         return true;
 
+    // Active key/mouse capture owns all input before any menu/cancel/confirm handling.
+    if (SETTINGS_is_capturing_input()) {
+        process_keybind_capture();
+        return true;
+    }
+
     const bool nav_up = (input & INPUT_MASK_FORWARDS) != 0;
     const bool nav_dn = (input & INPUT_MASK_BACKWARDS) != 0;
     const bool nav_lt = (input & INPUT_MASK_LEFT) != 0;
@@ -2004,6 +3012,26 @@ bool SETTINGS_frontend_handle_input(SLONG input, UBYTE any_button, UBYTE* out_re
         || input_key_just_pressed(ACT_MENU_CONFIRM_2_KKEY)
         || input_key_just_pressed(ACT_MENU_CONFIRM_3_KKEY)
         || (any_button != 0);
+
+    // Sub-views (Key Bindings and About) own input while open.
+    if (s_ui.subview == SettingsSubView::KeyBindings) {
+        handle_keybinds_nav(
+            nav_up, nav_dn,
+            input_key_just_pressed(ACT_MENU_FORM_PAGE_UP_KKEY),
+            input_key_just_pressed(ACT_MENU_FORM_PAGE_DOWN_KKEY),
+            input_key_just_pressed(ACT_MENU_PAGE_FIRST_KKEY),
+            input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY),
+            confirm, cancel);
+        return true;
+    }
+    if (s_ui.subview == SettingsSubView::About) {
+        handle_about_nav(
+            nav_up, nav_dn,
+            input_key_just_pressed(ACT_MENU_PAGE_FIRST_KKEY),
+            input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY),
+            confirm, cancel);
+        return true;
+    }
 
     // Confirmation modal owns all input while open.
     if (s_ui.modal_open) {
@@ -2090,10 +3118,29 @@ void SETTINGS_pause_open(void)
     open_settings(/*in_pause=*/true);
 }
 
+bool SETTINGS_is_capturing_input(void)
+{
+    if (!g_feature_flags.ext_settings_menu)
+        return false;
+    return s_ui.subview == SettingsSubView::KeyBindings && s_ui.kb_capturing;
+}
+
 bool SETTINGS_pause_handle_cancel(void)
 {
     if (!g_feature_flags.ext_settings_menu)
         return false;
+    // Defensive fallback: gamemenu.cpp suppresses pause-cancel while capturing,
+    // so capture cancels inside process_keybind_capture(), but guard here too.
+    if (s_ui.subview == SettingsSubView::KeyBindings && s_ui.kb_capturing) {
+        exit_keybind_capture();
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+        return true;
+    }
+    if (s_ui.subview != SettingsSubView::None) {
+        s_ui.subview = SettingsSubView::None;
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+        return true;
+    }
     if (s_ui.modal_open) {
         s_ui.modal_open = false;
         MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
@@ -2107,6 +3154,14 @@ bool SETTINGS_pause_process(void)
 {
     if (!g_feature_flags.ext_settings_menu)
         return false;
+
+    // Pre-consume bypass: while capturing a key/mouse button, read raw edges
+    // directly before the pause confirm pre-consume (input_key_force_release on
+    // Space/Enter) or auto-repeat logic can swallow the bound key.
+    if (SETTINGS_is_capturing_input()) {
+        process_keybind_capture();
+        return true;
+    }
 
     const bool kb_up = input_key_held(ACT_MENU_NAV_UP_KKEY) || input_key_held(ACT_MENU_NAV_UP_ALT_KKEY);
     const bool kb_dn = input_key_held(ACT_MENU_NAV_DOWN_KKEY) || input_key_held(ACT_MENU_NAV_DOWN_ALT_KKEY);
@@ -2202,13 +3257,24 @@ bool SETTINGS_pause_process(void)
     if (confirm_gp)
         input_btn_consume(ACT_MENU_CONFIRM_GBTN);
 
+    const bool page_up = input_key_just_pressed(ACT_MENU_FORM_PAGE_UP_KKEY);
+    const bool page_dn = input_key_just_pressed(ACT_MENU_FORM_PAGE_DOWN_KKEY);
+    const bool home_key = input_key_just_pressed(ACT_MENU_PAGE_FIRST_KKEY);
+    const bool end_key = input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY);
+
+    if (s_ui.subview == SettingsSubView::KeyBindings) {
+        handle_keybinds_nav(nav_up, nav_dn, page_up, page_dn, home_key, end_key, confirm, /*cancel=*/false);
+        return true;
+    }
+    if (s_ui.subview == SettingsSubView::About) {
+        handle_about_nav(nav_up, nav_dn, home_key, end_key, confirm, /*cancel=*/false);
+        return true;
+    }
+
     handle_common_nav(
         nav_up, nav_dn, nav_lt, nav_rt,
         tab_prev, tab_next,
-        input_key_just_pressed(ACT_MENU_FORM_PAGE_UP_KKEY),
-        input_key_just_pressed(ACT_MENU_FORM_PAGE_DOWN_KKEY),
-        input_key_just_pressed(ACT_MENU_PAGE_FIRST_KKEY),
-        input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY),
+        page_up, page_dn, home_key, end_key,
         confirm, /*out_res=*/nullptr);
     return true;
 }

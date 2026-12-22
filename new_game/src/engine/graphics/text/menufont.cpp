@@ -261,14 +261,15 @@ void MENUFONT_MergeLower()
 // License-clean ENGLISH replacement menu font (OpenChaos addition).
 //
 // Mirrors the FONT2D alt atlas: rasterise the embedded public-domain font8x8
-// into our own texture so our always-English menu text (the help screens) keeps
-// rendering correctly even when an unofficial localisation overwrites the game's
-// menu font atlas (olyfont2.tga). The menu font draws through globals (FontInfo +
-// FontPage) rather than a page parameter, so instead of branching on a page we
-// swap those globals for the duration of the draw (MENUFONT_AltScope).
+// into our own texture so our own menu text (Settings, Achievements, quicksave
+// notices, etc.) keeps rendering correctly even when an unofficial localisation
+// overwrites the game's menu font atlas (olyfont2.tga). The menu font draws
+// through globals (FontInfo + FontPage) rather than a page parameter, so instead
+// of branching on a page we swap those globals for the duration of the draw
+// (MENUFONT_AltScope).
 //
 // Rendered ALL-CAPS (lowercase mapped to the uppercase glyph, like the game menu
-// font via MENUFONT_MergeLower) so the help screens match the surrounding menus.
+// font via MENUFONT_MergeLower) so OpenChaos UI titles match surrounding menus.
 // =========================================================================
 
 // The alt glyph table (indexed by char code, like FontInfo) and the POLY page

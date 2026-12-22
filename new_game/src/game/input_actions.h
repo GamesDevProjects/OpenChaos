@@ -124,16 +124,15 @@ inline SLONG input_virtual_axis(ULONG input, SLONG vaxis)
 // Keyboard uses the PC variant; gamepad uses the PSX variant (matches PS1 Config 0).
 // apply_button_input_car() picks the right set based on active_input_device.
 //
-// Keyboard (new layout): W=gas, Space=brake, S=reverse, A/D=steer, E=siren.
-// Gas/brake/reverse are read DIRECTLY from their keys via input_key_held in
-// apply_button_input_car (W and S are opposite ends of the same WASD stick
-// axis, so reading them as mask bits would cancel when both are held). So no
-// KB accelerate/brake/reverse masks are needed here. Only the siren cancel
-// sentinel below is mask-based.
+// KBM (Modern defaults: W=gas, Space=brake, S=reverse, A/D=steer, E=siren):
+// Gas/brake/reverse/steer are read DIRECTLY via KEYBINDS_modern_held in
+// apply_button_input_car (decoupled from on-foot bindings, and gas/reverse
+// don't cancel on a shared axis). No KBM accelerate/brake/reverse masks are
+// needed here. Only the siren cancel sentinel below is mask-based.
 // "Siren cancel" sentinel for vehicle.cpp::pedals InputDone tagging. Siren
-// itself is read via input_key_press_pending(ACT_CAR_SIREN_KKEY) — direct
-// E-key read, NOT via this mask. The mask bit only serves as a unique
-// identifier so do_car_input's `move_cancel == INPUT_CAR_KB_SIREN` check
+// itself is read via KEYBINDS_modern_press_pending(KB_MOD_CAR_SIREN) — direct
+// binding read (default E), NOT via this mask. The mask bit only serves as a
+// unique identifier so do_car_input's `move_cancel == INPUT_CAR_KB_SIREN` check
 // can distinguish "siren just fired" from any other move_cancel value.
 // INPUT_MASK_SELECT (Tab inventory cycle) is unused in-car (can't cycle
 // weapons while driving) so using it here has no observable side effect.
