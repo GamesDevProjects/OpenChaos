@@ -6,7 +6,7 @@
 #include "engine/platform/wind_procs_globals.h" // app_inactive
 #include "game/game_globals.h" // the_game (GAME_STATE via game_types.h)
 #include "game/game_types.h" // GS_* bits + macros
-#include "keybinds/keybinds.h" // KEYBINDS_is_classic_kbm_active
+#include "keybinds/keybinds.h" // KEYBINDS_get_scheme, CONTROL_SCHEME_CLASSIC
 #include "ui/menus/gamemenu_globals.h" // GAMEMENU_menu_type
 
 namespace {
@@ -123,10 +123,12 @@ void mouse_capture_update()
         return;
     }
 
-    if (KEYBINDS_is_classic_kbm_active()) {
+    if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC) {
         // Classic 1999 PC controls are keyboard-only: suppress mouse capture
-        // while still tracking gameplay edges so toggling back to Modern in
-        // the Pause Menu cleanly re-engages capture on resume.
+        // regardless of active_input_device (so a stray click while a gamepad
+        // is active under Classic scheme never engages capture either), while
+        // still tracking gameplay edges so toggling back to Modern in the Pause
+        // Menu cleanly re-engages capture on resume.
         s_capture_requested = false;
         s_temp_release_for_debug = false;
         s_was_in_gameplay = is_in_active_gameplay();
@@ -198,7 +200,7 @@ bool mouse_capture_on_button(int /*button*/, bool down)
         return false;
     if (s_suppressed)
         return false;
-    if (KEYBINDS_is_classic_kbm_active())
+    if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC)
         return false;
     if (!is_in_active_gameplay())
         return false;
@@ -222,7 +224,7 @@ bool mouse_capture_is_active()
 
 void mouse_capture_sync_scheme()
 {
-    if (KEYBINDS_is_classic_kbm_active()) {
+    if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC) {
         s_capture_requested = false;
         s_temp_release_for_debug = false;
         apply_capture(false);

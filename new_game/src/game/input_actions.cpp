@@ -3940,9 +3940,11 @@ ULONG apply_button_input_fight(Thing* p_player, Thing* p_person, ULONG input)
 }
 
 // uc_orig: apply_button_input_car (fallen/Source/interfac.cpp)
-// Translates the input bitmask into steering/throttle/brake for the vehicle the player is driving.
-// Steering: always the damped analogue path — the wheel accumulator eases toward
-// the joypad/WASD X axis at a constant rate (STEERING_MAX_DELTA per tick).
+// Translates player input into steering/throttle/brake/siren for the driven vehicle.
+// Classic 1999 KBM: digital steering (IsAnalog = 0, Steering = -1/0/+1) and
+// combined brake/reverse on VEH_DECEL (matching pre-rework commit a8ea442a).
+// Modern KBM & Gamepad: damped analogue steering (IsAnalog = 1, eases at
+// STEERING_MAX_DELTA per tick) with independent gas, reverse, and brake pedals.
 ULONG apply_button_input_car(Thing* p_furn, ULONG input)
 {
     ULONG processed_input = 0;
@@ -3951,22 +3953,57 @@ ULONG apply_button_input_car(Thing* p_furn, ULONG input)
 
     Vehicle* veh = p_furn->Genus.Vehicle;
 
-    // Player car steering is ALWAYS the analogue damper path — there is no
-    // digital fallback. This keeps the wheel centring at one consistent rate
-    // whether gassing or coasting (the old digital ">>1" path only ran while
-    // coasting, so the wheel lingered far longer on a coast-release than on a
-    // gas-release — felt like the car kept turning after letting go). KBM reads
-    // its decoupled In-Vehicle Steer Left/Right bindings via KEYBINDS_*; the
-    // gamepad reads its left stick via input_virtual_axis(); AI steers via pcom.
+    // Damped analogue steering accumulator for Modern KBM and Gamepad.
+    // Keeps the wheel centring at one consistent rate whether gassing or
+    // coasting. Classic 1999 KBM bypasses this damper and drives the digital
+    // Steering (-1/0/+1, IsAnalog = 0) path directly below; AI steers via pcom.
     //
-    // The accumulator eases toward the input at a constant rate (the original
-    // damping). Speed-sensitive steering caps/rates were tried here but made the
-    // feel unstable near the skid threshold — reverted to this simple, stable form.
+    // Speed-sensitive steering caps/rates were tried here previously but made
+    // the feel unstable near the skid threshold — kept in this simple form.
     static SWORD wCurrentSteering = 0;
 #define STEERING_MAX_DELTA 30
 
-    const bool kbm_active = (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE);
     const bool gameplay = input_gameplay_enabled();
+
+    if (KEYBINDS_is_classic_kbm_active()) {
+        // Classic 1999 PC vehicle controls (matches pre-rework commit a8ea442a):
+        //   - Digital steering: IsAnalog = 0, Steering = -1/0/+1 from Classic Turn Left/Right.
+        //   - Forward | Punch -> VEH_ACCEL, Backward | Kick -> VEH_DECEL (combined
+        //     brake/reverse in vehicle.cpp::pedals), either -> VEH_FASTER.
+        //   - Sticky Classic Jump -> VEH_SIREN (edge-triggered via press_pending).
+        //   - Action -> exit vehicle (flows downstream via INPUT_MASK_ACTION to
+        //     apply_button_input -> do_an_action).
+        wCurrentSteering = 0;
+        veh->IsAnalog = 0;
+        veh->Steering = 0;
+
+        if (input & INPUT_MASK_LEFT)
+            veh->Steering--;
+        if (input & INPUT_MASK_RIGHT)
+            veh->Steering++;
+
+        veh->DControl = 0;
+
+        const bool ctl_accel = (input & (INPUT_MASK_FORWARDS | INPUT_MASK_MOVE | INPUT_MASK_PUNCH)) != 0;
+        const bool ctl_decel = (input & (INPUT_MASK_BACKWARDS | INPUT_MASK_KICK)) != 0;
+        if (ctl_accel)
+            veh->DControl |= VEH_ACCEL;
+        else if (ctl_decel)
+            veh->DControl |= VEH_DECEL;
+        if (ctl_accel || ctl_decel)
+            veh->DControl |= VEH_FASTER;
+
+        const bool kb_siren = gameplay && !EWAY_stop_player_moving()
+            && KEYBINDS_classic_press_pending(KB_CLS_JUMP);
+        KEYBINDS_classic_consume(KB_CLS_JUMP);
+        input_btn_consume(ACT_CAR_SIREN_GBTN);
+        if (kb_siren)
+            veh->DControl |= VEH_SIREN;
+
+        return (processed_input);
+    }
+
+    const bool kbm_active = (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE);
 
     bool ctl_accel;
     bool ctl_brake;
@@ -4074,18 +4111,21 @@ ULONG apply_button_input_car(Thing* p_furn, ULONG input)
     // even if its sampling window doesn't overlap the held window.
     //
     // Drain rule: the call site (`do_packets` else-branch when not driving)
-    // also consumes both pendings every physics tick to prevent stale flags
-    // from outside-car presses (Triangle pressed on foot, SPACE = jump)
-    // leaking into the first car-entry tick as a spurious toggle. Triangle
-    // on foot is currently unbound, but the press_pending flag is still set
-    // by the input layer whenever it's physically pressed.
+    // also consumes the active scheme's siren pending (Modern Siren or Classic
+    // Jump) and the gamepad siren pending every physics tick so outside-car
+    // presses (Triangle on foot, Modern Siren, or Classic Jump/Space) never
+    // leak into the first car-entry tick as a spurious toggle.
     {
         // Suppress KBM siren read when F1 debug modifier is held (gameplay-
-        // input gate). Gamepad siren read stays unconditional — F1 is a
-        // keyboard concept.
-        const bool kb_siren = input_gameplay_enabled() && KEYBINDS_modern_press_pending(KB_MOD_CAR_SIREN);
+        // input gate) or when Classic scheme is selected (gamepad driving under
+        // Classic scheme should never trigger Modern's E siren binding).
+        const bool classic_scheme = (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC);
+        const bool kb_siren = !classic_scheme && gameplay && KEYBINDS_modern_press_pending(KB_MOD_CAR_SIREN);
         const bool pad_siren = input_btn_press_pending(ACT_CAR_SIREN_GBTN);
-        KEYBINDS_modern_consume(KB_MOD_CAR_SIREN);
+        if (classic_scheme)
+            KEYBINDS_classic_consume(KB_CLS_JUMP);
+        else
+            KEYBINDS_modern_consume(KB_MOD_CAR_SIREN);
         input_btn_consume(ACT_CAR_SIREN_GBTN);
         if (kb_siren || pad_siren) {
             veh->DControl |= VEH_SIREN;
@@ -5151,14 +5191,15 @@ void process_hardware_level_input_for_player(Thing* p_player)
             } else {
                 // Not driving — drain the car-siren press_pending flags every
                 // physics tick so that a press of these buttons outside the
-                // car (Triangle on foot, SPACE = jump) doesn't leak into the
-                // first car-entry tick as a spurious siren toggle. SPACE is
-                // dual-use (jump on foot), Triangle on foot is currently
-                // unbound but the input layer still sets press_pending on
-                // every physical press. apply_button_input_car is the only
-                // consumer of these flags — without this drain, the flag
-                // would sit set indefinitely from any outside press.
-                KEYBINDS_modern_consume(KB_MOD_CAR_SIREN);
+                // car (Triangle on foot, Modern Siren, or Classic Jump/Space)
+                // doesn't leak into the first car-entry tick as a spurious
+                // siren toggle. apply_button_input_car is the only consumer of
+                // these flags — without this drain, the flag would sit set
+                // indefinitely from any outside press.
+                if (KEYBINDS_get_scheme() == CONTROL_SCHEME_CLASSIC)
+                    KEYBINDS_classic_consume(KB_CLS_JUMP);
+                else
+                    KEYBINDS_modern_consume(KB_MOD_CAR_SIREN);
                 input_btn_consume(ACT_CAR_SIREN_GBTN);
             }
             {
