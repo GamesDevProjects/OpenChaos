@@ -112,6 +112,13 @@ bool SETTINGS_get_ultrawide_unlock(void)
     return s_ultrawide_unlock;
 }
 
+bool SETTINGS_get_exclusive_fullscreen(void)
+{
+    if (!g_feature_flags.ext_settings_menu)
+        return false;
+    return OC_CONFIG_get_int("video", "exclusive_fullscreen", 0) != 0;
+}
+
 // ---- Helpers ---------------------------------------------------------------
 
 float SETTINGS_step_float(float current, int dir, float step, float lo, float hi)
@@ -237,11 +244,23 @@ void SETTINGS_set_crt_effect(bool enabled)
     OC_CONFIG_set_bool("video", "crt_effect", enabled);
 }
 
-// ---- Video (restart-staged: display mode & windowed resolution) ------------
+// ---- Video (restart-staged: display mode & resolutions) --------------------
 
-bool SETTINGS_get_fullscreen(void)
+SettingsDisplayMode SETTINGS_get_display_mode(void)
 {
-    return OC_CONFIG_get_int("video", "fullscreen", 1) != 0;
+    const bool fullscreen = OC_CONFIG_get_int("video", "fullscreen", 1) != 0;
+    if (!fullscreen)
+        return SettingsDisplayMode::Windowed;
+    const bool exclusive = SETTINGS_get_exclusive_fullscreen();
+    return exclusive ? SettingsDisplayMode::Fullscreen : SettingsDisplayMode::Borderless;
+}
+
+void SETTINGS_get_fullscreen_resolution(int* out_w, int* out_h)
+{
+    if (out_w)
+        *out_w = OC_CONFIG_get_int("video", "fullscreen_width", 0, 0, INT_MAX);
+    if (out_h)
+        *out_h = OC_CONFIG_get_int("video", "fullscreen_height", 0, 0, INT_MAX);
 }
 
 void SETTINGS_get_windowed_resolution(int* out_w, int* out_h)
@@ -252,7 +271,56 @@ void SETTINGS_get_windowed_resolution(int* out_w, int* out_h)
         *out_h = OC_CONFIG_get_int("video", "windowed_height", SETTINGS_MIN_WINDOW_H, 1, INT_MAX);
 }
 
-std::vector<SDL3_DisplaySize> SETTINGS_build_resolution_list(int current_w, int current_h)
+std::vector<SDL3_DisplaySize> SETTINGS_build_fullscreen_resolution_list(
+    int current_w, int current_h, int* out_desktop_w, int* out_desktop_h)
+{
+    SDL3_DisplaySize sdl_modes[MAX_SDL_DISPLAY_MODES];
+    int desk_w = 0;
+    int desk_h = 0;
+    const int sdl_count = sdl3_display_get_fullscreen_resolutions(
+        sdl_modes, MAX_SDL_DISPLAY_MODES, &desk_w, &desk_h);
+
+    if (out_desktop_w)
+        *out_desktop_w = desk_w;
+    if (out_desktop_h)
+        *out_desktop_h = desk_h;
+
+    std::vector<SDL3_DisplaySize> list;
+    list.reserve((size_t)sdl_count + 1u);
+
+    for (int i = 0; i < sdl_count; i++) {
+        if (sdl_modes[i].width >= SETTINGS_MIN_WINDOW_W
+            && sdl_modes[i].height >= SETTINGS_MIN_WINDOW_H) {
+            list.push_back(sdl_modes[i]);
+        }
+    }
+
+    // Preserve an existing explicit fullscreen selection (e.g. hand-edited or
+    // from another display) until the user steps it.
+    if (current_w > 0 && current_h > 0)
+        list.push_back({ current_w, current_h });
+
+    if (list.empty()) {
+        if (desk_w >= SETTINGS_MIN_WINDOW_W && desk_h >= SETTINGS_MIN_WINDOW_H)
+            list.push_back({ desk_w, desk_h });
+        else
+            list.push_back({ SETTINGS_MIN_WINDOW_W, SETTINGS_MIN_WINDOW_H });
+    }
+
+    std::sort(list.begin(), list.end(), [](const SDL3_DisplaySize& a, const SDL3_DisplaySize& b) {
+        if (a.width != b.width)
+            return a.width < b.width;
+        return a.height < b.height;
+    });
+    list.erase(std::unique(list.begin(), list.end(), [](const SDL3_DisplaySize& a, const SDL3_DisplaySize& b) {
+        return a.width == b.width && a.height == b.height;
+    }),
+        list.end());
+
+    return list;
+}
+
+std::vector<SDL3_DisplaySize> SETTINGS_build_windowed_resolution_list(int current_w, int current_h)
 {
     SDL3_DisplaySize sdl_modes[MAX_SDL_DISPLAY_MODES];
     int desk_w = 0;
@@ -301,20 +369,31 @@ std::vector<SDL3_DisplaySize> SETTINGS_build_resolution_list(int current_w, int 
     return list;
 }
 
-void SETTINGS_save_display_restart_settings(bool fullscreen, bool fullscreen_changed,
-    int win_w, int win_h, bool res_changed)
+void SETTINGS_save_display_restart_settings(
+    SettingsDisplayMode mode, bool mode_changed,
+    int fs_w, int fs_h, bool fs_res_changed,
+    int win_w, int win_h, bool win_res_changed)
 {
-    if (fullscreen_changed)
+    if (mode_changed) {
+        const bool fullscreen = (mode != SettingsDisplayMode::Windowed);
+        const bool exclusive = (mode == SettingsDisplayMode::Fullscreen);
         OC_CONFIG_set_bool("video", "fullscreen", fullscreen);
+        OC_CONFIG_set_bool("video", "exclusive_fullscreen", exclusive);
+    }
 
-    if (res_changed && win_w > 0 && win_h > 0) {
+    if (fs_res_changed && fs_w > 0 && fs_h > 0) {
+        OC_CONFIG_set_int("video", "fullscreen_width", fs_w);
+        OC_CONFIG_set_int("video", "fullscreen_height", fs_h);
+    }
+
+    if (win_res_changed && win_w > 0 && win_h > 0) {
         OC_CONFIG_set_int("video", "windowed_width", win_w);
         OC_CONFIG_set_int("video", "windowed_height", win_h);
     }
 
     // Clear windowed_maximized whenever saving a windowed resolution or
     // switching into Windowed mode so SetupHost() honors the selected size.
-    if (res_changed || (fullscreen_changed && !fullscreen))
+    if (win_res_changed || (mode_changed && mode == SettingsDisplayMode::Windowed))
         OC_CONFIG_set_bool("video", "windowed_maximized", false);
 }
 

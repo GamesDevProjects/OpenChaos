@@ -31,6 +31,7 @@
 #include "game/game_globals.h" // g_render_fps_cap, RENDER_FPS_DEFAULT_CAP
 #include "engine/audio/mfx.h"
 #include "engine/platform/uc_common.h"
+#include "settings/settings.h" // SETTINGS_get_exclusive_fullscreen
 
 // Forward declaration for best-found device initialisation.
 void init_best_found(void);
@@ -319,12 +320,18 @@ BOOL SetupHost(ULONG flags)
 
     // Create the SDL3 window (hidden until GL context is ready).
     const bool fullscreen = HOST_cli_fullscreen(OC_CONFIG_get_int("video", "fullscreen", 0) != 0);
-    const int win_w = HOST_cli_windowed_width(OC_CONFIG_get_int("video", "windowed_width", 640));
-    const int win_h = HOST_cli_windowed_height(OC_CONFIG_get_int("video", "windowed_height", 480));
+    const bool exclusive_fullscreen = fullscreen && SETTINGS_get_exclusive_fullscreen();
+    const int req_w = exclusive_fullscreen
+        ? HOST_cli_windowed_width(OC_CONFIG_get_int("video", "fullscreen_width", 0, 0))
+        : HOST_cli_windowed_width(OC_CONFIG_get_int("video", "windowed_width", 640));
+    const int req_h = exclusive_fullscreen
+        ? HOST_cli_windowed_height(OC_CONFIG_get_int("video", "fullscreen_height", 0, 0))
+        : HOST_cli_windowed_height(OC_CONFIG_get_int("video", "windowed_height", 480));
     if (!sdl3_window_create("OpenChaos v" OPENCHAOS_VERSION,
-            win_w,
-            win_h,
-            fullscreen)) {
+            req_w,
+            req_h,
+            fullscreen,
+            exclusive_fullscreen)) {
         return UC_FALSE;
     }
 

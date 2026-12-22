@@ -2,14 +2,14 @@
 
 Documented: 2026-12-22
 
-A unified 5-tab **Settings** menu accessible from both the **Main Menu** (`Options`) and the **Pause Menu** (`Settings`). It exposes OpenChaos's existing JSON configuration keys in-game, adds runtime **Field of View** scaling and optional **Ultrawide** aspect unlock, updates live settings immediately without a restart, and provides a safe **Apply & Restart** staging flow for display mode, windowed resolution, and language changes.
+A unified 5-tab **Settings** menu accessible from both the **Main Menu** (`Options`) and the **Pause Menu** (`Settings`). It exposes OpenChaos's existing JSON configuration keys in-game, adds runtime **Field of View** scaling, optional **Ultrawide** aspect unlock, and 3 canonical display modes (**Borderless**, **Fullscreen**, **Windowed**), updates live settings immediately without a restart, and provides a safe **Apply & Restart** staging flow for display mode, resolution, and language changes.
 
 ## Enabling it
 
 Behind the compile-time feature flag `ext_settings_menu` in `new_game/src/feature_flags.h` and `new_game/src/feature_flags.cpp` (enabled in GamesDevProjects builds).
 
-- **When `ext_settings_menu = true`:** Main Menu `Options` opens the unified 5-tab Settings screen (`FE_SETTINGS`), Pause Menu adds a `SETTINGS` row (`GAMEMENU_MENU_TYPE_SETTINGS`), and runtime FOV (`video.fov_scale`) and ultrawide unlock (`video.ultrawide_unlock`) are active.
-- **When `ext_settings_menu = false`:** all UI hooks are no-ops, Main Menu `Options` opens the original `FE_CONFIG` screen, Pause Menu keeps its pre-feature items and spacing, FOV uses compile-time `OC_FOV_MULTIPLIER` (`1.0f`), and the `18:9` upper aspect clamp (`FOV_CAP_ASPECT`) stays unconditionally enforced.
+- **When `ext_settings_menu = true`:** Main Menu `Options` opens the unified 5-tab Settings screen (`FE_SETTINGS`), Pause Menu adds a `SETTINGS` row (`GAMEMENU_MENU_TYPE_SETTINGS`), Exclusive Fullscreen (`video.exclusive_fullscreen`) is honored, and runtime FOV (`video.fov_scale`) and ultrawide unlock (`video.ultrawide_unlock`) are active.
+- **When `ext_settings_menu = false`:** all UI hooks are no-ops, Main Menu `Options` opens the original `FE_CONFIG` screen, Pause Menu keeps its pre-feature items and spacing, `video.exclusive_fullscreen` is treated as `false` (Borderless / Windowed only), FOV uses compile-time `OC_FOV_MULTIPLIER` (`1.0f`), and the `18:9` upper aspect clamp (`FOV_CAP_ASPECT`) stays unconditionally enforced.
 
 ## Entry points and controls
 
@@ -33,7 +33,7 @@ All settings persist to `OpenChaos.config.json` in the OS per-user data folder:
 - **macOS:** `~/Library/Application Support/OpenChaos/OpenChaos.config.json`
 - **Linux:** `~/.local/share/OpenChaos/OpenChaos.config.json`
 
-`build_defaults_and_migrate()` in `new_game/src/engine/io/oc_config.cpp` initializes `video.fov_scale` (`1.0`) and `video.ultrawide_unlock` (`false`), and `OC_CONFIG_set_bool()` guarantees that boolean keys (including `ultrawide_unlock`) are serialized as native JSON booleans (`true`/`false`) even in pre-existing config files.
+`build_defaults_and_migrate()` in `new_game/src/engine/io/oc_config.cpp` initializes `video.exclusive_fullscreen` (`false`), `video.fullscreen_width` (`0`), `video.fullscreen_height` (`0`), `video.fov_scale` (`1.0`), and `video.ultrawide_unlock` (`false`), and `OC_CONFIG_set_bool()` guarantees that boolean keys (including `exclusive_fullscreen` and `ultrawide_unlock`) are serialized as native JSON booleans (`true`/`false`) even in pre-existing config files.
 
 ## Tabs and settings reference
 
@@ -41,13 +41,13 @@ All settings persist to `OpenChaos.config.json` in the OS per-user data folder:
 
 | Label | Config key | Type / Range / Presets | Default | Apply mode |
 |---|---|---|---|---|
-| Display Mode | `video.fullscreen` | `bool` (`Fullscreen` / `Windowed`) | `true` | Restart-staged (Main Menu only) |
-| Windowed Resolution | `video.windowed_width`, `video.windowed_height` | Enumerated physical SDL3 modes + presets (`>= 640x480`, `<= desktop`) | `640 x 480` | Restart-staged (Main Menu only; clears `video.windowed_maximized = false`) |
+| Display Mode | `video.fullscreen`, `video.exclusive_fullscreen` | `Borderless` (`true`/`false`), `Fullscreen` (`true`/`true`), `Windowed` (`false`/`false`) | `Borderless` | Restart-staged (Main Menu only) |
+| Resolution | `video.fullscreen_width`, `video.fullscreen_height` / `video.windowed_width`, `video.windowed_height` | Fullscreen: raw hardware SDL3 modes (`0x0` = desktop native). Windowed: hardware modes + presets (`>= 640x480`, `<= desktop`). Disabled in Borderless | `0 x 0` (FS) / `640 x 480` (Win) | Restart-staged (Main Menu only; independent FS & Windowed sizes; clears `video.windowed_maximized = false` in Windowed) |
 | Render Scale | `video.render_scale` | `float` `0.25`–`1.00`, step `0.05` (`25%`–`100%`) | `1.00` | Live (`ge_resize_display()`) |
 | Field of View | `video.fov_scale` | `float` `0.75`–`1.40`, step `0.05` (`0.75x`–`1.40x`) | `1.00` | Live (`AENG_lens` + `POLY_our_zoom` / `POLY_sprite_scale`) |
 | Aspect Ratio Limit | `video.ultrawide_unlock` | `bool` (`18:9 Cap` / `Unlocked`) | `false` | Live (`ge_resize_display()`; portrait floor `FOV_MIN_ASPECT` remains enforced) |
 | FPS Limit | `video.fps_cap` | `int`: `30, 60, 75, 90, 120, 144, 165, 240, 300, Unlimited (0)` | `300` | Live (`g_render_fps_cap`; custom JSON values preserved until stepped) |
-| VSync | `video.vsync` | `bool` (`On` / `Off`) | `true` | Live (`sdl3_gl_configure_vsync()`) |
+| VSync | `video.vsync` | `bool` (`On` / `Off`) | `true` | Live (`sdl3_gl_configure_vsync()`: driver VSync in Borderless/Fullscreen, `DwmFlush` in Windowed on Windows) |
 | Antialiasing (FXAA) | `video.antialiasing` | `bool` (`On` / `Off`) | `true` | Live (`composition_set_aa()`) |
 | CRT Effect | `video.crt_effect` | `bool` (`On` / `Off`) | `false` | Live (`g_crt_enabled`) |
 
@@ -98,24 +98,41 @@ All Graphics toggles persist immediately and apply live through `AENG_get_detail
 | Intro Movies | `movie.play_movie` | `bool` (`On` / `Off`) | `true` | Immediate write (used on startup / movie playback) |
 | Language | `localization.mod` | `string` (`""` = `English` or mod folder) | `""` | Restart-staged (Main Menu only; shown only when `ext_localization_mods = true`) |
 
-## Restart-staging flow and resolution list
+## Display modes, VSync strategy, and restart-staging flow
 
-Window-level settings (`Display Mode`, `Windowed Resolution`) and `Language` apply via `HOST_request_restart()` rather than recreating the SDL/OpenGL window live. On Windows 11 / NVIDIA systems, OpenChaos intentionally runs fullscreen as a borderless desktop window with a `+1px` pad (working around SDL #12791); restarting cleanly avoids DWM, HiDPI, and cursor-capture edge cases and reuses the proven localization restart path.
+All platforms use canonical SDL3 fullscreen (`SDL_WINDOW_FULLSCREEN`, with no Windows `+1px` width hack):
 
-1. When entering Settings in the Main Menu, the UI snapshots `orig_fullscreen`, `orig_win_w`/`orig_win_h`, and `orig_lang_idx` into staged copies (`staged_*`). Editing these rows never writes to `OpenChaos.config.json` immediately.
+- **Borderless** (`video.fullscreen: true`, `video.exclusive_fullscreen: false`): calls `SDL_SetWindowFullscreenMode(win, nullptr)` at the desktop resolution. Adjust internal resolution via **Render Scale**.
+- **Fullscreen** (`video.fullscreen: true`, `video.exclusive_fullscreen: true`): matches `(video.fullscreen_width, video.fullscreen_height)` (or desktop native when `0 x 0`) against `SDL_GetFullscreenDisplayModes()`, choosing the matching physical-pixel mode with the highest refresh rate, and calls `SDL_SetWindowFullscreenMode(win, &matched_mode)`. If no hardware mode matches or setting the mode fails, it safely falls back to Borderless (`nullptr`).
+- **Windowed** (`video.fullscreen: false`): resizable desktop window sized to `(video.windowed_width, video.windowed_height)` physical pixels (or CLI `--windowed` / `--width` / `--height` overrides).
+
+**VSync strategy (`sdl3_gl_configure_vsync()`):**
+
+- **VSync Off:** `SDL_GL_SetSwapInterval(0)`, no `DwmFlush()`.
+- **VSync On in Borderless / Fullscreen:** driver VSync `SDL_GL_SetSwapInterval(1)`, no `DwmFlush()`.
+- **VSync On in Windowed (Windows):** `SDL_GL_SetSwapInterval(0)` + `DwmFlush()` on swap, preserving WDDM-throttle hang avoidance on affected NVIDIA hardware in DWM-composited windows. Non-Windows platforms use `SDL_GL_SetSwapInterval(1)` in all modes.
+
+> **Windows 11 + NVIDIA PrintScreen / Snipping Tool tip:** in OpenGL Borderless mode on Windows 11, the NVIDIA driver may promote a desktop-sized OpenGL window to direct scan-out, which can cause OS PrintScreen / Snipping Tool captures to lag by a frame. To keep OpenGL Borderless DWM-composited for OS screenshots, open **NVIDIA Control Panel -> Manage 3D Settings** and set **Vulkan/OpenGL present method** to **Prefer layered on DXGI Swapchain**.
+
+Window-level settings (`Display Mode`, `Resolution`) and `Language` apply via `HOST_request_restart()` rather than recreating the SDL/OpenGL window live, avoiding DWM, HiDPI, and cursor-capture edge cases while reusing the proven localization restart path:
+
+1. When entering Settings in the Main Menu, the UI snapshots `orig_display_mode`, `orig_fs_w`/`orig_fs_h`, `orig_win_w`/`orig_win_h`, and `orig_lang_idx` into independent staged copies (`staged_*`). Editing these rows never writes to `OpenChaos.config.json` immediately, and switching between `Fullscreen` and `Windowed` keeps each mode's resolution independent.
 2. Modified restart-required rows are highlighted in gold with a `[Restart]` tag, and a gold banner (`Restart required for highlighted changes`) appears above the footer with a focusable **Apply & Restart** button.
 3. Pressing Confirm on a modified restart-required row, or pressing `Esc` / Cancel while staged changes exist, opens an in-panel confirmation modal with **Apply & Restart** and **Discard & Back**.
-4. Confirming **Apply & Restart** writes only the changed staged keys (also clearing `video.windowed_maximized = false` whenever the windowed resolution changes or Display Mode switches to Windowed so `SetupHost()` honors the chosen size), calls `HOST_request_restart()`, and returns `FE_NO_REALLY_QUIT`. Choosing **Discard & Back** leaves `OpenChaos.config.json` untouched for staged fields while keeping any live edits that were already applied.
+4. Confirming **Apply & Restart** writes only the changed staged keys (never clobbering `fullscreen_width`/`fullscreen_height` when resizing Windowed or vice versa, and clearing `video.windowed_maximized = false` whenever the windowed resolution changes or Display Mode switches to Windowed so `SetupHost()` honors the chosen size), calls `HOST_request_restart()`, and returns `FE_NO_REALLY_QUIT`. Choosing **Discard & Back** leaves `OpenChaos.config.json` untouched for staged fields while keeping any live edits that were already applied.
 
-The windowed resolution list (`SETTINGS_build_resolution_list()`) queries `sdl3_display_get_resolutions()` (`SDL_GetDisplayForWindow` / `SDL_GetPrimaryDisplay`, `SDL_GetDesktopDisplayMode`, and `SDL_GetFullscreenDisplayModes` converted to physical pixels), filters modes to `>= 640x480` and `<= desktop`, merges common standard presets (`640x480` up to `3840x2160`) that fit the desktop, inserts the currently configured `(windowed_width, windowed_height)` so hand-edited sizes remain visible, and sorts/deduplicates the result.
+Two resolution lists back the **Resolution** row:
+
+- **Fullscreen (`SETTINGS_build_fullscreen_resolution_list()`):** queries `sdl3_display_get_fullscreen_resolutions()` (raw hardware modes from `SDL_GetFullscreenDisplayModes()` converted to physical pixels, `>= 640x480`), preserving any explicit configured `(fullscreen_width, fullscreen_height)` until changed.
+- **Windowed (`SETTINGS_build_windowed_resolution_list()`):** queries `sdl3_display_get_resolutions()`, filters modes to `>= 640x480` and `<= desktop`, merges common standard presets (`640x480` up to `3840x2160`) that fit the desktop, and preserves the currently configured `(windowed_width, windowed_height)`.
 
 ## Pause Menu Disabled fields
 
 In the Pause Menu (`in_pause == true`), restarting mid-mission would discard unsaved mission progress. Accordingly:
 
-- **Display Mode**, **Windowed Resolution**, and **Language** are rendered in muted grey (`COL_MUTED`), ignore Left/Right/Confirm edits, and show the footer hint: `Available in Main Menu only (requires restart).`
+- **Display Mode**, **Resolution**, and **Language** are rendered in muted grey (`COL_MUTED`), ignore Left/Right/Confirm edits, and show the footer hint: `Available in Main Menu only (requires restart).`
 - All other rows (live Video, Graphics, Controls, Audio, and live Game settings) remain fully interactive over the live 3D scene.
-- In the Main Menu (`in_pause == false`), **Windowed Resolution** is also disabled while staged Display Mode is `Fullscreen`, showing the hint: `Switch Display Mode to Windowed to select resolution.`
+- In the Main Menu (`in_pause == false`), **Resolution** is also disabled while staged Display Mode is `Borderless`, showing the hint: `Borderless uses desktop resolution (use Render Scale).`
 
 ## Minimal-invasion architecture
 
@@ -131,10 +148,10 @@ Outside `new_game/src/settings/`, edits are restricted to compact hook and sette
 | Area | Files | Purpose |
 |---|---|---|
 | Build & flag | `new_game/CMakeLists.txt`, `feature_flags.h/.cpp` | Compile `settings_core.cpp`/`settings_ui.cpp`; add `ext_settings_menu`. |
-| Config | `engine/io/oc_config.h/.cpp` | Add `fov_scale` and `ultrawide_unlock` defaults/migration and `OC_CONFIG_set_bool()`. |
+| Config | `engine/io/oc_config.h/.cpp` | Add `exclusive_fullscreen`, `fullscreen_width`, `fullscreen_height`, `fov_scale`, and `ultrawide_unlock` defaults/migration and `OC_CONFIG_set_bool()`. |
 | FOV & Graphics | `engine/graphics/pipeline/aeng.cpp`, `poly.cpp`, `poly_render.h/.cpp` | Use `SETTINGS_get_fov_scale()`; extend `AENG_get`/`set_detail_levels()` for `stars`, `moon_reflection`, `people_reflection`, and `filter`; add guarded `POLY_reinit_render_states()`. |
-| Ultrawide & FXAA | `backend_opengl/game/core.cpp`, `postprocess/composition.h/.cpp` | Gate `FOV_CAP_ASPECT` clamp on `!SETTINGS_get_ultrawide_unlock()` (keeping `FOV_MIN_ASPECT` unconditional); add `composition_set_aa()` / `composition_get_aa()`. |
-| Display & Input | `engine/platform/sdl3_bridge.h/.cpp`, `camera/look_sensitivity.h/.cpp`, `engine/input/input_frame.h/.cpp` | Add `sdl3_display_get_resolutions()`, `CAM_reload_look_sensitivity()`, `input_frame_reload_deadzones()`, and wire `s_gameplay_deadzone_raw` into `apply_stick_deadzone()`. |
+| Ultrawide & FXAA | `backend_opengl/game/core.cpp`, `postprocess/composition.h/.cpp` | Gate `FOV_CAP_ASPECT` clamp on `!SETTINGS_get_ultrawide_unlock()` (keeping `FOV_MIN_ASPECT` unconditional), log 3 display modes in `OpenDisplay`, and add `composition_set_aa()` / `composition_get_aa()`. |
+| Display & Input | `engine/platform/sdl3_bridge.h/.cpp`, `engine/platform/host.cpp`, `camera/look_sensitivity.h/.cpp`, `engine/input/input_frame.h/.cpp` | Canonical `SDL_WINDOW_FULLSCREEN` (Borderless & Exclusive mode matching), `sdl3_display_get_resolutions()` / `sdl3_display_get_fullscreen_resolutions()`, mode-aware `sdl3_gl_configure_vsync()`, `CAM_reload_look_sensitivity()`, `input_frame_reload_deadzones()`, and wire `s_gameplay_deadzone_raw` into `apply_stick_deadzone()`. |
 | Live Audio | `engine/audio/mfx_globals.h`, `mfx.h/.cpp` | Store unscaled `base_gain` on `MFX_Voice` and add `MFX_set_volumes_float()` to update active OpenAL sources live. |
 | Main Menu | `ui/frontend/frontend.h/.cpp` | Add `FE_SETTINGS` (`21`) and 1-line `SETTINGS_frontend_*` hooks. |
 | Pause Menu | `ui/menus/gamemenu_globals.h`, `gamemenu.cpp`, `missions/quicksave.cpp`, `achievements/achievements_ui.cpp` | Widen `GAMEMENU_Menu::word[]` to `GAMEMENU_MAX_WORDS = 10`, add `GAMEMENU_MENU_TYPE_SETTINGS` (`8`), use 30 px compact row pitch for 8 pause items above `QUICKSAVE_draw_menu_body()`, and wire `SETTINGS_pause_*` hooks. |
@@ -146,8 +163,7 @@ Every user-facing string in `new_game/src/settings/` is a static string literal 
 
 ## Out of scope (non-goals)
 
-- **No true exclusive fullscreen mode:** OpenChaos uses borderless desktop fullscreen to avoid the Windows 11 / NVIDIA GL bug (SDL #12791).
-- **No live window recreation:** Display Mode and Windowed Resolution intentionally apply on restart.
+- **No live window recreation:** Display Mode and Resolution intentionally apply on restart (`HOST_request_restart()`).
 - **No Draw Distance slider:** raising `CurDrawDistance` requires separate work on spawn radii, far facets, and map-edge bounds.
 - **No key/gamepad rebinding UI:** bindings remain defined in `act_*.h`.
 - **No mouse cursor interaction inside the Settings menu:** consistent with all other OpenChaos menus.

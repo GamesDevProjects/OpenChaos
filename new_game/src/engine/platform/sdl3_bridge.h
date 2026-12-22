@@ -12,13 +12,20 @@
 // ---------------------------------------------------------------------------
 
 // Create an SDL3 window with OpenGL support.
-// When fullscreen is true, width/height are ignored. On WINDOWS the window is a
-// borderless desktop-sized window with a +1px width pad (see sdl3_window_create
-// for why: dodging the NVIDIA GL driver's exclusive-fullscreen grab on Win11 so
-// the window stays DWM-composited and OS screenshots work). On macOS / Linux it
-// is a normal SDL_WINDOW_FULLSCREEN (borderless-desktop) window — no pad, no
-// compensation; the Windows driver bug doesn't exist there.
-bool sdl3_window_create(const char* title, int width, int height, bool fullscreen);
+// - Windowed (fullscreen=false): uses width/height as physical pixels.
+// - Borderless (fullscreen=true, exclusive_fullscreen=false): canonical
+//   SDL_WINDOW_FULLSCREEN with SDL_SetWindowFullscreenMode(win, nullptr) on
+//   all platforms (uses desktop resolution; width/height are ignored).
+// - Exclusive Fullscreen (fullscreen=true, exclusive_fullscreen=true):
+//   canonical SDL_WINDOW_FULLSCREEN matched to the highest-refresh-rate
+//   hardware SDL_DisplayMode for physical width/height (0x0 = desktop native),
+//   safely falling back to Borderless if no hardware mode matches.
+bool sdl3_window_create(const char* title, int width, int height,
+    bool fullscreen, bool exclusive_fullscreen = false);
+
+// Returns true if the window is currently running in Exclusive Fullscreen
+// (false in Borderless, Windowed, or after a fallback to Borderless).
+bool sdl3_window_is_exclusive_fullscreen();
 
 // Destroy the SDL3 window.
 void sdl3_window_destroy();
@@ -59,11 +66,20 @@ struct SDL3_DisplaySize {
 };
 
 // Enumerate supported physical display resolutions for the window's current
-// display (or the primary display if no window exists yet), deduplicated and
-// sorted ascending by (width, height). Writes up to max_count entries into
-// `out` and returns the number written. Also writes the desktop resolution in
-// physical pixels to *out_desktop_w / *out_desktop_h when non-null.
+// display (or the primary display if no window exists yet), including the
+// desktop mode and hardware fullscreen modes, deduplicated and sorted ascending
+// by (width, height). Writes up to max_count entries into `out` and returns
+// the number written. Also writes the desktop resolution in physical pixels to
+// *out_desktop_w / *out_desktop_h when non-null.
 int sdl3_display_get_resolutions(SDL3_DisplaySize* out, int max_count,
+    int* out_desktop_w, int* out_desktop_h);
+
+// Enumerate raw hardware-only fullscreen display resolutions returned by
+// SDL_GetFullscreenDisplayModes() for the current (or primary) display,
+// converted to physical pixels, deduplicated, and sorted ascending. Also
+// writes desktop physical resolution to *out_desktop_w / *out_desktop_h when
+// non-null (without injecting desktop into `out` if absent from hardware modes).
+int sdl3_display_get_fullscreen_resolutions(SDL3_DisplaySize* out, int max_count,
     int* out_desktop_w, int* out_desktop_h);
 
 // Returns true if the window is currently maximized.
@@ -127,9 +143,9 @@ bool sdl3_gl_get_swap_interval(int* interval);
 
 // Apply a VSync strategy based on user preference and current window mode.
 // Chooses between three paths internally:
-//   vsync=off         → SetSwapInterval(0), no DwmFlush.           (max FPS, tearing)
-//   vsync=on, fullscreen → SetSwapInterval(1), no DwmFlush.        (driver VSync)
-//   vsync=on, windowed   → SetSwapInterval(0) + DwmFlush() on swap (on Windows only;
+//   vsync=off            → SetSwapInterval(0), no DwmFlush.           (max FPS, tearing)
+//   vsync=on, fullscreen → SetSwapInterval(1), no DwmFlush.           (driver VSync; Borderless & Exclusive)
+//   vsync=on, windowed   → SetSwapInterval(0) + DwmFlush() on swap    (on Windows only;
 //                          avoids the WDDM-throttle hang triggered by hard driver
 //                          VSync on affected NVIDIA hardware in DWM-composited
 //                          windows). On non-Windows falls back to driver VSync.

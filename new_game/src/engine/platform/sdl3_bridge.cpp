@@ -27,6 +27,10 @@
 // RGBA channel count forced when decoding the window icon (R,G,B,A).
 static const int WINDOW_ICON_RGBA_CHANNELS = 4;
 
+// Fallback window dimensions used if display queries fail and no size was supplied.
+static const int FALLBACK_WINDOW_W = 640;
+static const int FALLBACK_WINDOW_H = 480;
+
 // ===========================================================================
 // Window
 // ===========================================================================
@@ -40,12 +44,66 @@ static SDL3_Callbacks s_callbacks = {};
 // the strategy matrix.
 static bool s_use_dwm_flush = false;
 
-// Physical-pixel width pad added to the fullscreen window so its size doesn't
-// exactly match the display resolution (dodges the NVIDIA GL driver's
-// exclusive-fullscreen grab — see sdl3_window_create). sdl3_window_get_drawable_size
-// subtracts it so the rest of the engine sees the true display size and the
-// off-screen extra column is never rendered into. 0 in windowed mode.
-static int s_fullscreen_extra_w = 0;
+// Authoritative fullscreen state tracked at window creation time so VSync
+// configuration (which runs before sdl3_window_show) and OpenDisplay logging
+// always know the exact mode regardless of whether the window is still hidden.
+static bool s_is_fullscreen = false;
+static bool s_is_exclusive_fullscreen = false;
+
+static void mode_to_phys(const SDL_DisplayMode* m, int* pw, int* ph)
+{
+    const float density = (m->pixel_density > 0.0f) ? m->pixel_density : 1.0f;
+    *pw = (int)((float)m->w * density + 0.5f);
+    *ph = (int)((float)m->h * density + 0.5f);
+}
+
+// Match the highest-refresh-rate hardware fullscreen display mode for the
+// requested physical resolution (0x0 = desktop native). Returns true and writes
+// the matched SDL_DisplayMode to *out_mode on success; false if unavailable.
+static bool find_best_fullscreen_mode(SDL_DisplayID display,
+    int req_phys_w, int req_phys_h, SDL_DisplayMode* out_mode)
+{
+    if (display == 0 || !out_mode)
+        return false;
+
+    int target_w = req_phys_w;
+    int target_h = req_phys_h;
+    if (target_w <= 0 || target_h <= 0) {
+        const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display);
+        if (!desktop)
+            return false;
+        mode_to_phys(desktop, &target_w, &target_h);
+    }
+    if (target_w <= 0 || target_h <= 0)
+        return false;
+
+    int mode_count = 0;
+    SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &mode_count);
+    if (!modes || mode_count <= 0) {
+        SDL_free(modes);
+        return false;
+    }
+
+    const SDL_DisplayMode* best = nullptr;
+    for (int i = 0; i < mode_count; i++) {
+        const SDL_DisplayMode* m = modes[i];
+        if (!m)
+            continue;
+        int pw = 0, ph = 0;
+        mode_to_phys(m, &pw, &ph);
+        if (pw != target_w || ph != target_h)
+            continue;
+        if (!best || m->refresh_rate > best->refresh_rate)
+            best = m;
+    }
+
+    const bool found = (best != nullptr);
+    if (found)
+        *out_mode = *best;
+
+    SDL_free(modes);
+    return found;
+}
 
 // SDL event watcher — fires synchronously when SDL_PushEvent is called,
 // including from inside the OS modal resize loop (Windows edge-drag),
@@ -104,7 +162,8 @@ static void set_window_icon(SDL_Window* window)
     stbi_image_free(pixels);
 }
 
-bool sdl3_window_create(const char* title, int width, int height, bool fullscreen)
+bool sdl3_window_create(const char* title, int width, int height,
+    bool fullscreen, bool exclusive_fullscreen)
 {
     if (s_window)
         return false;
@@ -114,8 +173,8 @@ bool sdl3_window_create(const char* title, int width, int height, bool fullscree
         return false;
     }
 
-    // Reset the fullscreen width pad — set below only on the fullscreen path.
-    s_fullscreen_extra_w = 0;
+    s_is_fullscreen = false;
+    s_is_exclusive_fullscreen = false;
 
     // No MSAA on the default framebuffer — antialiasing is done in the
     // composition pass via FXAA (see postprocess/composition.cpp). Scene
@@ -135,79 +194,57 @@ bool sdl3_window_create(const char* title, int width, int height, bool fullscree
     Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN
         | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE;
 
-    // Remember the caller's physical-pixel request before we mutate width/
-    // height for fullscreen. Used after window creation to resize if the
-    // HiDPI ratio turned out to be > 1 (see below).
+    // Remember the caller's physical-pixel request before adjusting width/
+    // height for fullscreen or HiDPI scaling.
     const int requested_phys_w = width;
     const int requested_phys_h = height;
 
-#ifdef _WIN32
-    // True only if we actually applied the +1px width pad below (i.e. the
-    // desktop mode query succeeded). Gates the pad recorded after creation so
-    // we never subtract a pad that wasn't added (would clip 1px on the right).
-    // Windows-only: macOS / Linux use real SDL fullscreen, no pad.
-    bool fullscreen_padded = false;
-#endif
+    bool exclusive_matched = false;
+    SDL_DisplayMode matched_mode = {};
+    const SDL_DisplayMode* desktop_mode = nullptr;
 
     if (fullscreen) {
-#ifdef _WIN32
-        // WINDOWS: borderless window sized to the desktop + 1px width, NOT
-        // SDL_WINDOW_FULLSCREEN.
-        //
-        // Why borderless instead of SDL fullscreen-desktop: on Windows 11 an
-        // OpenGL borderless window whose size EXACTLY matches the display
-        // resolution gets silently promoted to exclusive fullscreen by the
-        // NVIDIA GL driver on the first SwapWindow (SDL bug #12791). Exclusive
-        // fullscreen bypasses DWM → the OS screenshot path (PrintScreen /
-        // Snipping Tool) captures a stale / off-by-one frame. The fix is to make
-        // the window NOT match the display resolution exactly: +1 to the WIDTH.
-        // The extra column hangs off the right edge (invisible, taskbar still
-        // covered) and the window stays a real DWM-composited borderless window.
-        //
-        // The extra column is hidden from the rest of the engine:
-        // sdl3_window_get_drawable_size subtracts the pad (s_fullscreen_extra_w),
-        // so FBO sizing/aspect (OpenDisplay), the composition dst-rect + clear,
-        // and mouse→FBO mapping all see the true display size (w, h). See the
-        // FBO-as-virtual-screen model in
-        // archive/new_game_devlog/fullscreen_transition/concepts.md.
-        //
-        // SDL_GetDesktopDisplayMode returns logical-point dimensions, which is
-        // what SDL_CreateWindow expects; HIGH_PIXEL_DENSITY then makes the
-        // actual drawable match the physical panel.
+        // Canonical cross-platform SDL_WINDOW_FULLSCREEN for both Borderless
+        // (SDL_SetWindowFullscreenMode(win, nullptr)) and Exclusive Fullscreen
+        // (SDL_SetWindowFullscreenMode(win, &matched_mode)).
         SDL_DisplayID display = SDL_GetPrimaryDisplay();
-        const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display);
-        if (mode) {
-            width = mode->w + 1; // +1px: dodge the driver's exclusive-fullscreen grab
-            height = mode->h;
-            fullscreen_padded = true;
+        desktop_mode = (display != 0) ? SDL_GetDesktopDisplayMode(display) : nullptr;
+
+        if (exclusive_fullscreen) {
+            exclusive_matched = find_best_fullscreen_mode(
+                display, requested_phys_w, requested_phys_h, &matched_mode);
+            if (exclusive_matched) {
+                width = matched_mode.w;
+                height = matched_mode.h;
+            } else {
+                fprintf(stderr,
+                    "SDL3: no hardware fullscreen mode matches %dx%d; falling back to Borderless\n",
+                    requested_phys_w, requested_phys_h);
+                if (desktop_mode) {
+                    width = desktop_mode->w;
+                    height = desktop_mode->h;
+                }
+            }
+        } else if (desktop_mode) {
+            width = desktop_mode->w;
+            height = desktop_mode->h;
         }
-        flags |= SDL_WINDOW_BORDERLESS;
-#else
-        // macOS / Linux: real SDL fullscreen at the desktop resolution. The
-        // Windows NVIDIA exclusive-grab / PrintScreen bug doesn't exist here, so
-        // we use the straightforward SDL_WINDOW_FULLSCREEN path (finalised with
-        // SDL_SetWindowFullscreenMode(NULL) after creation). This is the
-        // behaviour that worked before the Windows "printscreen fix"; the
-        // borderless + width-pad approach misplaces the window on macOS.
-        //
-        // SDL_GetDesktopDisplayMode returns logical-point dimensions for
-        // SDL_CreateWindow; HIGH_PIXEL_DENSITY makes the drawable match the
-        // physical panel.
-        SDL_DisplayID display = SDL_GetPrimaryDisplay();
-        const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display);
-        if (mode) {
-            width = mode->w;
-            height = mode->h;
-        }
+
         flags |= SDL_WINDOW_FULLSCREEN;
-#endif
     }
+
+    if (width <= 0)
+        width = FALLBACK_WINDOW_W;
+    if (height <= 0)
+        height = FALLBACK_WINDOW_H;
 
     s_window = SDL_CreateWindow(title, width, height, flags);
     if (!s_window) {
         fprintf(stderr, "SDL3: SDL_CreateWindow failed: %s\n", SDL_GetError());
         return false;
     }
+
+    s_is_fullscreen = fullscreen;
 
     // Defensive floor so a tiny window can't drive fbo_w/h → 1 and trip
     // division-by-zero further down the pipeline. The aspect clamp in
@@ -247,36 +284,21 @@ bool sdl3_window_create(const char* title, int width, int height, bool fullscree
                 SDL_WINDOWPOS_CENTERED);
         }
     } else {
-#ifdef _WIN32
-        // WINDOWS borderless fullscreen: pin the window to the top-left so it
-        // covers the whole screen, with the +1px from above hanging off the
-        // right edge (off-screen, taskbar stays covered). Deliberately NO
-        // SDL_SetWindowFullscreenMode here — this is a plain borderless window,
-        // not SDL fullscreen-desktop (which would snap the size back to the
-        // exact display resolution and re-trigger the driver's exclusive grab).
-        SDL_SetWindowPosition(s_window, 0, 0);
-
-        // Record the extra width in PHYSICAL pixels so sdl3_window_get_drawable_size
-        // can hide it — the engine then sees the true display size (w, h) for
-        // FBO sizing, aspect, composition and mouse mapping, and the off-screen
-        // extra column is simply never drawn into. We added 1 logical point;
-        // in physical pixels that's ~density px (exactly 1 on a standard
-        // density-1.0 desktop — the only config this Win11 driver bug applies
-        // to; on fractional-HiDPI a possible ±1px error is invisible).
-        // Only when the +1px was actually applied (desktop mode query OK).
-        if (fullscreen_padded) {
-            const float density = SDL_GetWindowPixelDensity(s_window);
-            s_fullscreen_extra_w = (int)(density + 0.5f);
-            if (s_fullscreen_extra_w < 1)
-                s_fullscreen_extra_w = 1;
+        if (exclusive_matched) {
+            if (SDL_SetWindowFullscreenMode(s_window, &matched_mode)) {
+                s_is_exclusive_fullscreen = true;
+            } else {
+                fprintf(stderr,
+                    "SDL3: SDL_SetWindowFullscreenMode(%dx%d @ %.2fHz) failed (%s); falling back to Borderless\n",
+                    matched_mode.w, matched_mode.h, (double)matched_mode.refresh_rate, SDL_GetError());
+                SDL_SetWindowFullscreenMode(s_window, nullptr);
+                if (desktop_mode)
+                    SDL_SetWindowSize(s_window, desktop_mode->w, desktop_mode->h);
+            }
+        } else {
+            // Finalise canonical borderless fullscreen desktop mode.
+            SDL_SetWindowFullscreenMode(s_window, nullptr);
         }
-#else
-        // macOS / Linux: finalise real borderless-desktop fullscreen by passing
-        // NULL as the mode — keeps SDL from staying in an exclusive video mode
-        // it may have auto-picked. This is the pre-"printscreen fix" path that
-        // works correctly on these platforms.
-        SDL_SetWindowFullscreenMode(s_window, nullptr);
-#endif
 
         // Hide the OS cursor — in fullscreen there's no reason for it to be
         // visible over the game. Menus that need a pointer draw their own.
@@ -286,13 +308,19 @@ bool sdl3_window_create(const char* title, int width, int height, bool fullscree
     return true;
 }
 
+bool sdl3_window_is_exclusive_fullscreen()
+{
+    return s_window && s_is_exclusive_fullscreen;
+}
+
 void sdl3_window_destroy()
 {
     if (s_window) {
         SDL_DestroyWindow(s_window);
         s_window = nullptr;
     }
-    s_fullscreen_extra_w = 0;
+    s_is_fullscreen = false;
+    s_is_exclusive_fullscreen = false;
 }
 
 void sdl3_window_show()
@@ -340,11 +368,6 @@ void sdl3_window_get_drawable_size(int* w, int* h)
 {
     if (s_window) {
         SDL_GetWindowSizeInPixels(s_window, w, h);
-        // Hide the fullscreen anti-exclusive-grab width pad (see
-        // sdl3_window_create): report the true display width so the engine
-        // never sees the off-screen extra column. 0 (no-op) in windowed mode.
-        if (w && s_fullscreen_extra_w > 0)
-            *w -= s_fullscreen_extra_w;
     } else {
         if (w)
             *w = 0;
@@ -439,7 +462,8 @@ bool sdl3_display_get_physical_ppcm(float* ppcm)
 #endif
 }
 
-int sdl3_display_get_resolutions(SDL3_DisplaySize* out, int max_count,
+static int collect_display_resolutions(bool include_desktop,
+    SDL3_DisplaySize* out, int max_count,
     int* out_desktop_w, int* out_desktop_h)
 {
     if (out_desktop_w)
@@ -453,12 +477,6 @@ int sdl3_display_get_resolutions(SDL3_DisplaySize* out, int max_count,
     if (display == 0)
         return 0;
 
-    auto mode_to_phys = [](const SDL_DisplayMode* m, int* pw, int* ph) {
-        const float density = (m->pixel_density > 0.0f) ? m->pixel_density : 1.0f;
-        *pw = (int)((float)m->w * density + 0.5f);
-        *ph = (int)((float)m->h * density + 0.5f);
-    };
-
     std::vector<SDL3_DisplaySize> sizes;
 
     const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display);
@@ -470,7 +488,8 @@ int sdl3_display_get_resolutions(SDL3_DisplaySize* out, int max_count,
                 *out_desktop_w = dw;
             if (out_desktop_h)
                 *out_desktop_h = dh;
-            sizes.push_back({ dw, dh });
+            if (include_desktop)
+                sizes.push_back({ dw, dh });
         }
     }
 
@@ -506,6 +525,20 @@ int sdl3_display_get_resolutions(SDL3_DisplaySize* out, int max_count,
     for (int i = 0; i < n; i++)
         out[i] = sizes[(size_t)i];
     return n;
+}
+
+int sdl3_display_get_resolutions(SDL3_DisplaySize* out, int max_count,
+    int* out_desktop_w, int* out_desktop_h)
+{
+    return collect_display_resolutions(/*include_desktop=*/true,
+        out, max_count, out_desktop_w, out_desktop_h);
+}
+
+int sdl3_display_get_fullscreen_resolutions(SDL3_DisplaySize* out, int max_count,
+    int* out_desktop_w, int* out_desktop_h)
+{
+    return collect_display_resolutions(/*include_desktop=*/false,
+        out, max_count, out_desktop_w, out_desktop_h);
 }
 
 bool sdl3_window_is_maximized()
@@ -644,9 +677,9 @@ void sdl3_gl_swap()
 {
 #ifdef _WIN32
     // Only when the active strategy needs it — see sdl3_gl_configure_vsync().
-    // With VSync enabled on Windows (both windowed and fullscreen) driver VSync
-    // is off and DwmFlush is our pacing mechanism; with VSync disabled the flag
-    // is false and we skip this (the driver-side path handles pacing).
+    // Enabled only for Windowed + VSync on Windows (avoids the WDDM-throttle
+    // hang); fullscreen modes (Borderless & Exclusive) use driver VSync via
+    // SetSwapInterval(1), and VSync=off skips pacing entirely.
     if (s_use_dwm_flush)
         DwmFlush();
 #endif
@@ -656,23 +689,17 @@ void sdl3_gl_swap()
 
 void sdl3_gl_configure_vsync(bool vsync_enabled)
 {
-    const bool fullscreen = s_window && (SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN) != 0;
-
     // Three paths:
-    //   1. vsync_enabled=false → driver VSync off, no DwmFlush. Max FPS, tearing.
-    //   2. vsync_enabled=true, Windows (windowed AND fullscreen) → driver VSync
-    //      off + DwmFlush on swap. The driver-level VSync block
-    //      (SetSwapInterval(1)) is itself the WDDM-throttle-hang trigger on
-    //      affected NVIDIA hardware (startup_hang_investigation/fix_progress.md,
-    //      Stage 5), so we pace through the DWM compositor instead. Routing
-    //      fullscreen through DWM (instead of direct scan-out) also fixes the OS
-    //      screenshot path (PrintScreen / Snipping Tool) capturing a stale /
-    //      off-by-one frame: direct scan-out bypasses DWM, so the window copy
-    //      that the legacy capture reads never updates and goes stale. Cost:
-    //      ~1 frame of extra display latency on Windows (FPS unchanged).
-    //   3. vsync_enabled=true, non-Windows → regular driver VSync
-    //      (SetSwapInterval(1)). The WDDM bug is Windows/NVIDIA-only and DwmFlush
-    //      is Windows-only anyway.
+    //   1. vsync_enabled=false → driver VSync off (SetSwapInterval(0)), no
+    //      DwmFlush. Max FPS, tearing.
+    //   2. vsync_enabled=true, fullscreen (Borderless or Exclusive Fullscreen,
+    //      both using SDL_WINDOW_FULLSCREEN) → driver VSync (SetSwapInterval(1)),
+    //      no DwmFlush.
+    //   3. vsync_enabled=true, windowed on Windows → SetSwapInterval(0) +
+    //      DwmFlush() on swap. Preserves WDDM-throttle hang avoidance on
+    //      affected NVIDIA hardware in DWM-composited windowed mode. On
+    //      non-Windows platforms, windowed mode uses regular driver VSync
+    //      (SetSwapInterval(1)).
     if (!vsync_enabled) {
         SDL_GL_SetSwapInterval(0);
         s_use_dwm_flush = false;
@@ -680,26 +707,17 @@ void sdl3_gl_configure_vsync(bool vsync_enabled)
     }
 
 #ifdef _WIN32
-    // Windowed and fullscreen both use the DWM-paced path now. Verified safe
-    // against the startup-hang: SetSwapInterval(0) is the proven anti-hang
-    // factor (Stage 5 — no hang in any scenario with it), and this is exactly
-    // the windowed path that already ships hang-free. We deliberately switched
-    // fullscreen here (it previously used hard driver VSync + direct scan-out)
-    // to fix the broken OS screenshot path in fullscreen — see the comment above.
-    //
-    // ⚠️ Do NOT instead force DWM composition while keeping SetSwapInterval(1):
-    // that recreates the exact windowed hang condition (blocking driver Present
-    // + DWM composing) and double-blocks (halved FPS).
-    //
-    // Old fullscreen-specific path (direct scan-out + hard VSync), kept for
-    // reference in case the ~1-frame latency cost proves unacceptable:
-    //     if (fullscreen) { SDL_GL_SetSwapInterval(1); s_use_dwm_flush = false; }
-    //     else            { SDL_GL_SetSwapInterval(0); s_use_dwm_flush = true;  }
-    (void)fullscreen; // present strategy is now the same in both modes
-    SDL_GL_SetSwapInterval(0);
-    s_use_dwm_flush = true;
+    const bool fullscreen = s_window
+        && (s_is_fullscreen || (SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN) != 0);
+    if (fullscreen) {
+        SDL_GL_SetSwapInterval(1);
+        s_use_dwm_flush = false;
+    } else {
+        SDL_GL_SetSwapInterval(0);
+        s_use_dwm_flush = true;
+    }
 #else
-    (void)fullscreen; // not consulted on this platform
+    (void)s_is_fullscreen;
     SDL_GL_SetSwapInterval(1);
     s_use_dwm_flush = false;
 #endif

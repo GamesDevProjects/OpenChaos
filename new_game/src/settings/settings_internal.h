@@ -70,22 +70,39 @@ void SETTINGS_set_antialiasing(bool enabled);
 bool SETTINGS_get_crt_effect(void);
 void SETTINGS_set_crt_effect(bool enabled);
 
-// ---- Video (restart-staged: display mode & windowed resolution) ------------
+// ---- Video (restart-staged: display mode & resolutions) --------------------
 
-bool SETTINGS_get_fullscreen(void);
+enum class SettingsDisplayMode : int {
+    Borderless = 0, // video.fullscreen = true,  video.exclusive_fullscreen = false
+    Fullscreen = 1, // video.fullscreen = true,  video.exclusive_fullscreen = true
+    Windowed = 2,   // video.fullscreen = false, video.exclusive_fullscreen = false
+    Count = 3
+};
+
+SettingsDisplayMode SETTINGS_get_display_mode(void);
+void SETTINGS_get_fullscreen_resolution(int* out_w, int* out_h);
 void SETTINGS_get_windowed_resolution(int* out_w, int* out_h);
+
+// Build sorted, deduplicated list of raw hardware Exclusive Fullscreen
+// resolutions from SDL_GetFullscreenDisplayModes() (>= 640x480), preserving
+// (current_w, current_h) if > 0. Also outputs physical desktop size when non-null.
+std::vector<SDL3_DisplaySize> SETTINGS_build_fullscreen_resolution_list(
+    int current_w, int current_h, int* out_desktop_w, int* out_desktop_h);
 
 // Build sorted, deduplicated list of windowed resolutions: physical modes from
 // SDL3 filtered to >= 640x480 and <= desktop, merged with standard presets <=
 // desktop, plus (current_w, current_h) if not already present.
-std::vector<SDL3_DisplaySize> SETTINGS_build_resolution_list(int current_w, int current_h);
+std::vector<SDL3_DisplaySize> SETTINGS_build_windowed_resolution_list(
+    int current_w, int current_h);
 
-// Persist staged display mode / windowed resolution changes.
-// Automatically clears video.windowed_maximized = false whenever the windowed
-// resolution changes or display mode switches to Windowed so SetupHost() honors
-// the selected size on restart.
-void SETTINGS_save_display_restart_settings(bool fullscreen, bool fullscreen_changed,
-    int win_w, int win_h, bool res_changed);
+// Persist staged display mode / independent fullscreen & windowed resolution
+// changes. Automatically clears video.windowed_maximized = false whenever the
+// windowed resolution changes or display mode switches to Windowed so
+// SetupHost() honors the selected size on restart.
+void SETTINGS_save_display_restart_settings(
+    SettingsDisplayMode mode, bool mode_changed,
+    int fs_w, int fs_h, bool fs_res_changed,
+    int win_w, int win_h, bool win_res_changed);
 
 // Persist staged localization.mod value and trigger clean restart.
 void SETTINGS_save_language_setting(const char* mod_folder);

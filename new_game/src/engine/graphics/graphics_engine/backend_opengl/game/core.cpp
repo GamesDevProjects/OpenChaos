@@ -3823,9 +3823,19 @@ SLONG OpenDisplay(ULONG width, ULONG height, ULONG depth, ULONG flags)
 
     DisplayBPP = 32; // OpenGL is always 32bpp.
 
-    const int req_w = HOST_cli_windowed_width(OC_CONFIG_get_int("video", "windowed_width", 640));
-    const int req_h = HOST_cli_windowed_height(OC_CONFIG_get_int("video", "windowed_height", 480));
     const bool req_fs = HOST_cli_fullscreen(OC_CONFIG_get_int("video", "fullscreen", 0) != 0);
+    const bool req_exclusive = req_fs && SETTINGS_get_exclusive_fullscreen();
+    const bool actual_exclusive = req_fs && sdl3_window_is_exclusive_fullscreen();
+    const int req_w = req_exclusive
+        ? HOST_cli_windowed_width(OC_CONFIG_get_int("video", "fullscreen_width", 0, 0))
+        : HOST_cli_windowed_width(OC_CONFIG_get_int("video", "windowed_width", 640));
+    const int req_h = req_exclusive
+        ? HOST_cli_windowed_height(OC_CONFIG_get_int("video", "fullscreen_height", 0, 0))
+        : HOST_cli_windowed_height(OC_CONFIG_get_int("video", "windowed_height", 480));
+    const char* display_mode_str = !req_fs
+        ? "Windowed"
+        : (actual_exclusive ? "Fullscreen (exclusive)"
+                            : (req_exclusive ? "Borderless (fallback from exclusive)" : "Borderless"));
 
     char aspect_cap_str[32];
     if (SETTINGS_get_ultrawide_unlock())
@@ -3838,16 +3848,19 @@ SLONG OpenDisplay(ULONG width, ULONG height, ULONG depth, ULONG flags)
     // HiDPI / render-scale / aspect-clamp math starts behaving unexpectedly.
     fprintf(stderr,
         "Display init:\n"
-        "  config request:     %dx%d physical px (fullscreen=%d)\n"
+        "  display mode:       %s\n"
+        "  config request:     %dx%d physical px (fullscreen=%d, exclusive=%d)\n"
         "  window (logical):   %dx%d points\n"
         "  window (physical):  %dx%d pixels  [HiDPI ratio %.2fx]\n"
         "  render scale:       %.2f\n"
         "  after scale:        %dx%d pixels  [aspect %.3f]\n"
         "  aspect clamp:       [%.3f .. %s]  %s\n"
         "  scene FBO (game):   %dx%d pixels  [aspect %.3f]\n",
+        display_mode_str,
         req_w,
         req_h,
         req_fs ? 1 : 0,
+        actual_exclusive ? 1 : 0,
         logical_w, logical_h,
         phys_w, phys_h,
         (logical_w > 0) ? (float)phys_w / (float)logical_w : 0.0f,

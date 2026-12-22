@@ -215,7 +215,7 @@ enum class SettingsTab : int {
 enum class RowId : int {
     // Video
     DisplayMode,
-    WindowedResolution,
+    Resolution,
     RenderScale,
     FieldOfView,
     UltrawideUnlock,
@@ -270,13 +270,24 @@ struct SettingsUIState {
     int scroll = 0;
 
     // Staged restart-required fields (Main Menu only; untouched in Pause).
-    bool orig_fullscreen = true;
-    bool staged_fullscreen = true;
+    // Fullscreen and Windowed resolutions are tracked independently so editing
+    // one mode never clobbers the other mode's saved size.
+    SettingsDisplayMode orig_display_mode = SettingsDisplayMode::Borderless;
+    SettingsDisplayMode staged_display_mode = SettingsDisplayMode::Borderless;
+    int desktop_w = 0;
+    int desktop_h = 0;
+
+    int orig_fs_w = 0;
+    int orig_fs_h = 0;
+    std::vector<SDL3_DisplaySize> fs_resolutions;
+    int orig_fs_res_idx = 0;
+    int staged_fs_res_idx = 0;
+
     int orig_win_w = SETTINGS_MIN_WINDOW_W;
     int orig_win_h = SETTINGS_MIN_WINDOW_H;
-    std::vector<SDL3_DisplaySize> resolutions;
-    int orig_res_idx = 0;
-    int staged_res_idx = 0;
+    std::vector<SDL3_DisplaySize> win_resolutions;
+    int orig_win_res_idx = 0;
+    int staged_win_res_idx = 0;
 
     std::vector<LanguageChoice> languages;
     int orig_lang_idx = 0;
@@ -510,18 +521,37 @@ std::string safe_mod_label(int mod_idx)
 // Pending-restart helpers
 // ---------------------------------------------------------------------------
 
-bool is_fullscreen_dirty(void)
+bool is_display_mode_dirty(void)
 {
-    return !s_ui.in_pause && (s_ui.staged_fullscreen != s_ui.orig_fullscreen);
+    return !s_ui.in_pause && (s_ui.staged_display_mode != s_ui.orig_display_mode);
+}
+
+bool is_fs_res_dirty(void)
+{
+    if (s_ui.in_pause
+        || s_ui.staged_display_mode != SettingsDisplayMode::Fullscreen
+        || s_ui.fs_resolutions.empty())
+        return false;
+    const int idx = std::clamp(s_ui.staged_fs_res_idx, 0,
+        static_cast<int>(s_ui.fs_resolutions.size()) - 1);
+    return idx != s_ui.orig_fs_res_idx;
+}
+
+bool is_win_res_dirty(void)
+{
+    if (s_ui.in_pause
+        || s_ui.staged_display_mode != SettingsDisplayMode::Windowed
+        || s_ui.win_resolutions.empty())
+        return false;
+    const int idx = std::clamp(s_ui.staged_win_res_idx, 0,
+        static_cast<int>(s_ui.win_resolutions.size()) - 1);
+    const SDL3_DisplaySize& cur = s_ui.win_resolutions[idx];
+    return (cur.width != s_ui.orig_win_w) || (cur.height != s_ui.orig_win_h);
 }
 
 bool is_res_dirty(void)
 {
-    if (s_ui.in_pause || s_ui.staged_fullscreen || s_ui.resolutions.empty())
-        return false;
-    const int idx = std::clamp(s_ui.staged_res_idx, 0, static_cast<int>(s_ui.resolutions.size()) - 1);
-    const SDL3_DisplaySize& cur = s_ui.resolutions[idx];
-    return (cur.width != s_ui.orig_win_w) || (cur.height != s_ui.orig_win_h);
+    return is_fs_res_dirty() || is_win_res_dirty();
 }
 
 bool is_lang_dirty(void)
@@ -533,13 +563,13 @@ bool is_lang_dirty(void)
 
 bool has_pending_restart(void)
 {
-    return is_fullscreen_dirty() || is_res_dirty() || is_lang_dirty();
+    return is_display_mode_dirty() || is_res_dirty() || is_lang_dirty();
 }
 
 bool is_row_restart_only(RowId row)
 {
     return row == RowId::DisplayMode
-        || row == RowId::WindowedResolution
+        || row == RowId::Resolution
         || row == RowId::Language;
 }
 
@@ -547,8 +577,8 @@ bool is_row_dirty(RowId row)
 {
     switch (row) {
     case RowId::DisplayMode:
-        return is_fullscreen_dirty();
-    case RowId::WindowedResolution:
+        return is_display_mode_dirty();
+    case RowId::Resolution:
         return is_res_dirty();
     case RowId::Language:
         return is_lang_dirty();
@@ -561,7 +591,8 @@ bool is_row_disabled(RowId row)
 {
     if (s_ui.in_pause && is_row_restart_only(row))
         return true;
-    if (row == RowId::WindowedResolution && s_ui.staged_fullscreen)
+    if (row == RowId::Resolution
+        && s_ui.staged_display_mode == SettingsDisplayMode::Borderless)
         return true;
     return false;
 }
@@ -594,8 +625,8 @@ const char* row_label(RowId row)
     switch (row) {
     case RowId::DisplayMode:
         return LOC_own("Display Mode");
-    case RowId::WindowedResolution:
-        return LOC_own("Windowed Resolution");
+    case RowId::Resolution:
+        return LOC_own("Resolution");
     case RowId::RenderScale:
         return LOC_own("Render Scale");
     case RowId::FieldOfView:
@@ -669,13 +700,16 @@ const char* row_hint(RowId row)
     if (s_ui.in_pause && is_row_restart_only(row))
         return LOC_own("Available in Main Menu only (requires restart).");
 
-    if (row == RowId::WindowedResolution && s_ui.staged_fullscreen)
-        return LOC_own("Switch Display Mode to Windowed to select resolution.");
+    if (row == RowId::Resolution
+        && s_ui.staged_display_mode == SettingsDisplayMode::Borderless)
+        return LOC_own("Borderless uses desktop resolution (use Render Scale).");
 
     switch (row) {
     case RowId::DisplayMode:
-        return LOC_own("Borderless fullscreen or windowed mode. Applies on restart.");
-    case RowId::WindowedResolution:
+        return LOC_own("Borderless, exclusive Fullscreen, or Windowed mode. Applies on restart.");
+    case RowId::Resolution:
+        if (s_ui.staged_display_mode == SettingsDisplayMode::Fullscreen)
+            return LOC_own("Hardware display mode used in Fullscreen. Applies on restart.");
         return LOC_own("Window size used in Windowed mode. Applies on restart.");
     case RowId::RenderScale:
         return LOC_own("Internal 3D resolution scale (25%-100%). Applies live.");
@@ -796,7 +830,6 @@ bool row_slider_fraction(RowId row, float* out_frac)
 bool row_is_boolean_toggle(RowId row)
 {
     switch (row) {
-    case RowId::DisplayMode:
     case RowId::UltrawideUnlock:
     case RowId::Vsync:
     case RowId::Antialiasing:
@@ -839,14 +872,44 @@ std::string row_value_text(RowId row)
 
     switch (row) {
     case RowId::DisplayMode:
-        return s_ui.staged_fullscreen ? LOC_own("Fullscreen") : LOC_own("Windowed");
-    case RowId::WindowedResolution: {
+        switch (s_ui.staged_display_mode) {
+        case SettingsDisplayMode::Borderless:
+            return LOC_own("Borderless");
+        case SettingsDisplayMode::Fullscreen:
+            return LOC_own("Fullscreen");
+        case SettingsDisplayMode::Windowed:
+            return LOC_own("Windowed");
+        case SettingsDisplayMode::Count:
+            break;
+        }
+        return LOC_own("Borderless");
+    case RowId::Resolution: {
+        if (s_ui.staged_display_mode == SettingsDisplayMode::Borderless) {
+            if (s_ui.desktop_w > 0 && s_ui.desktop_h > 0) {
+                std::snprintf(buf, sizeof(buf), "%d x %d", s_ui.desktop_w, s_ui.desktop_h);
+                return std::string(buf);
+            }
+            return LOC_own("Desktop");
+        }
+        if (s_ui.staged_display_mode == SettingsDisplayMode::Fullscreen) {
+            int w = s_ui.desktop_w > 0 ? s_ui.desktop_w : SETTINGS_MIN_WINDOW_W;
+            int h = s_ui.desktop_h > 0 ? s_ui.desktop_h : SETTINGS_MIN_WINDOW_H;
+            if (!s_ui.fs_resolutions.empty()) {
+                const int idx = std::clamp(s_ui.staged_fs_res_idx, 0,
+                    static_cast<int>(s_ui.fs_resolutions.size()) - 1);
+                w = s_ui.fs_resolutions[idx].width;
+                h = s_ui.fs_resolutions[idx].height;
+            }
+            std::snprintf(buf, sizeof(buf), "%d x %d", w, h);
+            return std::string(buf);
+        }
         int w = s_ui.orig_win_w;
         int h = s_ui.orig_win_h;
-        if (!s_ui.resolutions.empty()) {
-            const int idx = std::clamp(s_ui.staged_res_idx, 0, static_cast<int>(s_ui.resolutions.size()) - 1);
-            w = s_ui.resolutions[idx].width;
-            h = s_ui.resolutions[idx].height;
+        if (!s_ui.win_resolutions.empty()) {
+            const int idx = std::clamp(s_ui.staged_win_res_idx, 0,
+                static_cast<int>(s_ui.win_resolutions.size()) - 1);
+            w = s_ui.win_resolutions[idx].width;
+            h = s_ui.win_resolutions[idx].height;
         }
         std::snprintf(buf, sizeof(buf), "%d x %d", w, h);
         return std::string(buf);
@@ -943,7 +1006,7 @@ void rebuild_tab_rows(void)
     case SettingsTab::Video:
         s_ui.rows = {
             RowId::DisplayMode,
-            RowId::WindowedResolution,
+            RowId::Resolution,
             RowId::RenderScale,
             RowId::FieldOfView,
             RowId::UltrawideUnlock,
@@ -1033,20 +1096,40 @@ void open_settings(bool in_pause)
     s_ui.ar_left = {};
     s_ui.ar_right = {};
 
-    // Load original display settings for staging.
-    s_ui.orig_fullscreen = SETTINGS_get_fullscreen();
-    s_ui.staged_fullscreen = s_ui.orig_fullscreen;
-    SETTINGS_get_windowed_resolution(&s_ui.orig_win_w, &s_ui.orig_win_h);
-    s_ui.resolutions = SETTINGS_build_resolution_list(s_ui.orig_win_w, s_ui.orig_win_h);
-    s_ui.orig_res_idx = 0;
-    for (int i = 0; i < static_cast<int>(s_ui.resolutions.size()); ++i) {
-        if (s_ui.resolutions[i].width == s_ui.orig_win_w
-            && s_ui.resolutions[i].height == s_ui.orig_win_h) {
-            s_ui.orig_res_idx = i;
+    // Load original display settings for staging (independent Fullscreen & Windowed resolutions).
+    s_ui.orig_display_mode = SETTINGS_get_display_mode();
+    s_ui.staged_display_mode = s_ui.orig_display_mode;
+
+    SETTINGS_get_fullscreen_resolution(&s_ui.orig_fs_w, &s_ui.orig_fs_h);
+    s_ui.desktop_w = 0;
+    s_ui.desktop_h = 0;
+    s_ui.fs_resolutions = SETTINGS_build_fullscreen_resolution_list(
+        s_ui.orig_fs_w, s_ui.orig_fs_h, &s_ui.desktop_w, &s_ui.desktop_h);
+    const int target_fs_w = (s_ui.orig_fs_w > 0 && s_ui.orig_fs_h > 0) ? s_ui.orig_fs_w : s_ui.desktop_w;
+    const int target_fs_h = (s_ui.orig_fs_w > 0 && s_ui.orig_fs_h > 0) ? s_ui.orig_fs_h : s_ui.desktop_h;
+    s_ui.orig_fs_res_idx = s_ui.fs_resolutions.empty()
+        ? 0
+        : static_cast<int>(s_ui.fs_resolutions.size()) - 1;
+    for (int i = 0; i < static_cast<int>(s_ui.fs_resolutions.size()); ++i) {
+        if (s_ui.fs_resolutions[i].width == target_fs_w
+            && s_ui.fs_resolutions[i].height == target_fs_h) {
+            s_ui.orig_fs_res_idx = i;
             break;
         }
     }
-    s_ui.staged_res_idx = s_ui.orig_res_idx;
+    s_ui.staged_fs_res_idx = s_ui.orig_fs_res_idx;
+
+    SETTINGS_get_windowed_resolution(&s_ui.orig_win_w, &s_ui.orig_win_h);
+    s_ui.win_resolutions = SETTINGS_build_windowed_resolution_list(s_ui.orig_win_w, s_ui.orig_win_h);
+    s_ui.orig_win_res_idx = 0;
+    for (int i = 0; i < static_cast<int>(s_ui.win_resolutions.size()); ++i) {
+        if (s_ui.win_resolutions[i].width == s_ui.orig_win_w
+            && s_ui.win_resolutions[i].height == s_ui.orig_win_h) {
+            s_ui.orig_win_res_idx = i;
+            break;
+        }
+    }
+    s_ui.staged_win_res_idx = s_ui.orig_win_res_idx;
 
     // Load available language choices when localization mods are enabled.
     s_ui.languages.clear();
@@ -1085,23 +1168,41 @@ bool adjust_row_value(RowId row, int dir)
 
     float fx = 0.0f, amb = 0.0f, mus = 0.0f;
     switch (row) {
-    case RowId::DisplayMode:
-        s_ui.staged_fullscreen = !s_ui.staged_fullscreen;
+    case RowId::DisplayMode: {
+        constexpr int mode_count = static_cast<int>(SettingsDisplayMode::Count);
+        const int cur = static_cast<int>(s_ui.staged_display_mode);
+        s_ui.staged_display_mode = static_cast<SettingsDisplayMode>((cur + dir + mode_count) % mode_count);
         if (!has_pending_restart())
             s_ui.apply_bar_focused = false;
         return true;
+    }
 
-    case RowId::WindowedResolution: {
-        const int count = static_cast<int>(s_ui.resolutions.size());
-        if (count <= 1)
-            return false;
-        const int next = std::clamp(s_ui.staged_res_idx + dir, 0, count - 1);
-        if (next == s_ui.staged_res_idx)
-            return false;
-        s_ui.staged_res_idx = next;
-        if (!has_pending_restart())
-            s_ui.apply_bar_focused = false;
-        return true;
+    case RowId::Resolution: {
+        if (s_ui.staged_display_mode == SettingsDisplayMode::Fullscreen) {
+            const int count = static_cast<int>(s_ui.fs_resolutions.size());
+            if (count <= 1)
+                return false;
+            const int next = std::clamp(s_ui.staged_fs_res_idx + dir, 0, count - 1);
+            if (next == s_ui.staged_fs_res_idx)
+                return false;
+            s_ui.staged_fs_res_idx = next;
+            if (!has_pending_restart())
+                s_ui.apply_bar_focused = false;
+            return true;
+        }
+        if (s_ui.staged_display_mode == SettingsDisplayMode::Windowed) {
+            const int count = static_cast<int>(s_ui.win_resolutions.size());
+            if (count <= 1)
+                return false;
+            const int next = std::clamp(s_ui.staged_win_res_idx + dir, 0, count - 1);
+            if (next == s_ui.staged_win_res_idx)
+                return false;
+            s_ui.staged_win_res_idx = next;
+            if (!has_pending_restart())
+                s_ui.apply_bar_focused = false;
+            return true;
+        }
+        return false;
     }
 
     case RowId::RenderScale: {
@@ -1321,20 +1422,32 @@ void play_row_change_sound(RowId row)
 
 void commit_staged_and_restart(UBYTE* out_res)
 {
-    const bool fs_dirty = is_fullscreen_dirty();
-    const bool res_dirty = is_res_dirty();
+    const bool mode_dirty = is_display_mode_dirty();
+    const bool fs_res_dirty = is_fs_res_dirty();
+    const bool win_res_dirty = is_win_res_dirty();
     const bool lang_dirty = is_lang_dirty();
 
-    if (fs_dirty || res_dirty) {
+    if (mode_dirty || fs_res_dirty || win_res_dirty) {
+        int fs_w = s_ui.orig_fs_w;
+        int fs_h = s_ui.orig_fs_h;
+        if (fs_res_dirty && !s_ui.fs_resolutions.empty()) {
+            const int idx = std::clamp(s_ui.staged_fs_res_idx, 0,
+                static_cast<int>(s_ui.fs_resolutions.size()) - 1);
+            fs_w = s_ui.fs_resolutions[idx].width;
+            fs_h = s_ui.fs_resolutions[idx].height;
+        }
         int win_w = s_ui.orig_win_w;
         int win_h = s_ui.orig_win_h;
-        if (!s_ui.resolutions.empty()) {
-            const int idx = std::clamp(s_ui.staged_res_idx, 0, static_cast<int>(s_ui.resolutions.size()) - 1);
-            win_w = s_ui.resolutions[idx].width;
-            win_h = s_ui.resolutions[idx].height;
+        if (win_res_dirty && !s_ui.win_resolutions.empty()) {
+            const int idx = std::clamp(s_ui.staged_win_res_idx, 0,
+                static_cast<int>(s_ui.win_resolutions.size()) - 1);
+            win_w = s_ui.win_resolutions[idx].width;
+            win_h = s_ui.win_resolutions[idx].height;
         }
         SETTINGS_save_display_restart_settings(
-            s_ui.staged_fullscreen, fs_dirty, win_w, win_h, res_dirty);
+            s_ui.staged_display_mode, mode_dirty,
+            fs_w, fs_h, fs_res_dirty,
+            win_w, win_h, win_res_dirty);
     }
 
     if (lang_dirty && !s_ui.languages.empty()) {

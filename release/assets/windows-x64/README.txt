@@ -17,8 +17,13 @@ Key features:
   18:9 cap), FPS limit (30-300 or Unlimited), Render Scale, VSync, FXAA, CRT
   effect, 11 Graphics detail toggles, Mouse/Gamepad sensitivity, Y-invert and
   stick deadzones, live Audio volumes (SFX, Ambient, Music), plus staged
-  Apply & Restart in the Main Menu for Display Mode, Windowed Resolution, and
-  Language. Config file: %APPDATA%\OpenChaos\OpenChaos.config.json
+  Apply & Restart in the Main Menu for 3 Display Modes (Borderless, Fullscreen,
+  Windowed), independent Resolution (hardware modes in Fullscreen, hardware
+  modes + presets in Windowed), and Language.
+  Config file: %APPDATA%\OpenChaos\OpenChaos.config.json
+  Tip (Win11 + NVIDIA): for OS PrintScreen / Snipping Tool capture in OpenGL
+  Borderless, set "Vulkan/OpenGL present method" to "Prefer layered on DXGI
+  Swapchain" in NVIDIA Control Panel.
 - Native in-game Achievements system (39 curated gameplay and campaign secret
   achievements with custom Field Manual / PS Magazine icons, unlock chime,
   bottom-right unlock toast, Main Menu and Pause Menu browser with Current
