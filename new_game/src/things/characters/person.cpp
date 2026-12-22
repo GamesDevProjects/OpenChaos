@@ -9471,6 +9471,8 @@ void set_person_sit_down(Thing* p_person)
         p_person->Genus.Person->Timer1 = 0;
         GAME_FLAGS |= GF_DISABLE_BENCH_HEALTH;
     }
+
+    ACHIEVEMENTS_on_bench_sit(p_person);
 }
 
 // Transitions person out of sitting state (sit-to-stand animation).

@@ -6,7 +6,7 @@ namespace {
 
 constexpr AchievementDef kCatalog[ACHIEVEMENT_COUNT] = {
     // =========================================================================
-    // A. Gameplay Mechanics (11 — active in campaign and Extra Missions)
+    // A. Gameplay Mechanics (13 — active in campaign and Extra Missions)
     // =========================================================================
     {
         "mech_can_juggle",
@@ -95,6 +95,22 @@ constexpr AchievementDef kCatalog[ACHIEVEMENT_COUNT] = {
         "Strike!",
         "Take down two or more enemies in a single slide.",
         1, false, 10
+    },
+    {
+        "mech_bench_sit",
+        AchievementCategory::General,
+        nullptr, nullptr,
+        "Let the World Wait",
+        "Take a quiet breather while everything around you burns.",
+        1, false, 39
+    },
+    {
+        "mech_flying_kick",
+        AchievementCategory::General,
+        nullptr, nullptr,
+        "Airborne Assault",
+        "Take down an enemy with a flying kick.",
+        1, false, 40
     },
 
     // =========================================================================

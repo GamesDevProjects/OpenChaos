@@ -791,7 +791,7 @@ SLONG apply_hit_to_person(Thing* p_thing, SLONG angle, SLONG type, SLONG damage,
     SLONG behind;
     SLONG block = 0;
     UBYTE player_hit = 0;
-    UBYTE skill = 1, shot = 0, stomped = 0, ko = 0, ko_ed = 0, batted = 0, knifed = 0;
+    UBYTE skill = 1, shot = 0, stomped = 0, ko = 0, ko_ed = 0, batted = 0, knifed = 0, flykick = 0;
     GameCoord vec;
     SLONG nad = 0, taunt_prob = 15;
 
@@ -853,6 +853,8 @@ SLONG apply_hit_to_person(Thing* p_thing, SLONG angle, SLONG type, SLONG damage,
         case ANIM_FLYKICK_START:
         case ANIM_FLYKICK_LAND:
         case ANIM_FLYKICK_FALL:
+            if (!batted && !shot)
+                flykick = 1;
             taunt_prob += 10;
             // fall through
         case ANIM_KICK_BEHIND:
@@ -1129,6 +1131,10 @@ SLONG apply_hit_to_person(Thing* p_thing, SLONG angle, SLONG type, SLONG damage,
                     dam = 255;
                 gamepad_set_shock(1, dam);
             }
+        }
+
+        if (flykick && !(p_thing->Genus.Person->Flags2 & FLAG2_PERSON_INVULNERABLE)) {
+            ACHIEVEMENTS_on_flying_kick_hit(p_aggressor, p_thing);
         }
 
         if (p_thing->Genus.Person->Health <= 0) {

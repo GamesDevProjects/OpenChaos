@@ -116,6 +116,12 @@ void ACHIEVEMENTS_on_cone_hit(void);
 // Called when player cooks off a grenade in their own hand (`special.cpp`).
 void ACHIEVEMENTS_on_grenade_hand_explosion(Thing* p_person);
 
+// Called when `p_person` sits down on a park bench (`set_person_sit_down`).
+void ACHIEVEMENTS_on_bench_sit(Thing* p_person);
+
+// Called when `p_attacker` lands an unblocked flying kick on `p_victim`.
+void ACHIEVEMENTS_on_flying_kick_hit(Thing* p_attacker, Thing* p_victim);
+
 // ---- Frontend (Main Menu) UI -----------------------------------------------
 
 // Inserts the "Achievements" button into FE_MAINMENU right after "Extra Mission".
