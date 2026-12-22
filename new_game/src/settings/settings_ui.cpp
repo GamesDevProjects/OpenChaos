@@ -587,12 +587,30 @@ bool is_row_dirty(RowId row)
     }
 }
 
+// Display modes exposed in the Video tab cycle order.
+// Borderless (Live) is Windows-only; non-Windows platforms keep the 3-mode cycle.
+constexpr SettingsDisplayMode k_display_modes[] = {
+    SettingsDisplayMode::Borderless,
+#ifdef _WIN32
+    SettingsDisplayMode::BorderlessLive,
+#endif
+    SettingsDisplayMode::Fullscreen,
+    SettingsDisplayMode::Windowed,
+};
+constexpr int k_display_mode_count = static_cast<int>(sizeof(k_display_modes) / sizeof(k_display_modes[0]));
+
+bool is_borderless_mode(SettingsDisplayMode mode)
+{
+    return mode == SettingsDisplayMode::Borderless
+        || mode == SettingsDisplayMode::BorderlessLive;
+}
+
 bool is_row_disabled(RowId row)
 {
     if (s_ui.in_pause && is_row_restart_only(row))
         return true;
     if (row == RowId::Resolution
-        && s_ui.staged_display_mode == SettingsDisplayMode::Borderless)
+        && is_borderless_mode(s_ui.staged_display_mode))
         return true;
     return false;
 }
@@ -701,11 +719,13 @@ const char* row_hint(RowId row)
         return LOC_own("Available in Main Menu only (requires restart).");
 
     if (row == RowId::Resolution
-        && s_ui.staged_display_mode == SettingsDisplayMode::Borderless)
+        && is_borderless_mode(s_ui.staged_display_mode))
         return LOC_own("Borderless uses desktop resolution (use Render Scale).");
 
     switch (row) {
     case RowId::DisplayMode:
+        if (s_ui.staged_display_mode == SettingsDisplayMode::BorderlessLive)
+            return LOC_own("Borderless for screenshots & live capture. Applies on restart.");
         return LOC_own("Borderless, exclusive Fullscreen, or Windowed mode. Applies on restart.");
     case RowId::Resolution:
         if (s_ui.staged_display_mode == SettingsDisplayMode::Fullscreen)
@@ -875,6 +895,8 @@ std::string row_value_text(RowId row)
         switch (s_ui.staged_display_mode) {
         case SettingsDisplayMode::Borderless:
             return LOC_own("Borderless");
+        case SettingsDisplayMode::BorderlessLive:
+            return LOC_own("Borderless (Live)");
         case SettingsDisplayMode::Fullscreen:
             return LOC_own("Fullscreen");
         case SettingsDisplayMode::Windowed:
@@ -884,7 +906,7 @@ std::string row_value_text(RowId row)
         }
         return LOC_own("Borderless");
     case RowId::Resolution: {
-        if (s_ui.staged_display_mode == SettingsDisplayMode::Borderless) {
+        if (is_borderless_mode(s_ui.staged_display_mode)) {
             return LOC_own("Native Desktop");
         }
         if (s_ui.staged_display_mode == SettingsDisplayMode::Fullscreen) {
@@ -1165,9 +1187,15 @@ bool adjust_row_value(RowId row, int dir)
     float fx = 0.0f, amb = 0.0f, mus = 0.0f;
     switch (row) {
     case RowId::DisplayMode: {
-        constexpr int mode_count = static_cast<int>(SettingsDisplayMode::Count);
-        const int cur = static_cast<int>(s_ui.staged_display_mode);
-        s_ui.staged_display_mode = static_cast<SettingsDisplayMode>((cur + dir + mode_count) % mode_count);
+        int cur_idx = 0;
+        for (int i = 0; i < k_display_mode_count; ++i) {
+            if (k_display_modes[i] == s_ui.staged_display_mode) {
+                cur_idx = i;
+                break;
+            }
+        }
+        const int next_idx = (cur_idx + dir + k_display_mode_count) % k_display_mode_count;
+        s_ui.staged_display_mode = k_display_modes[next_idx];
         if (!has_pending_restart())
             s_ui.apply_bar_focused = false;
         return true;

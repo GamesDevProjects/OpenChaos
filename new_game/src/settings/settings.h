@@ -16,6 +16,7 @@ static constexpr UBYTE SETTINGS_PAUSE_WORD_SENTINEL = 251;
 float SETTINGS_get_fov_scale(void); // [0.75f .. 1.40f], default 1.0f
 bool SETTINGS_get_ultrawide_unlock(void); // false = clamp at FOV_CAP_ASPECT (18:9)
 bool SETTINGS_get_exclusive_fullscreen(void); // false when ext_settings_menu is false
+bool SETTINGS_get_borderless_live(void); // Windows-only; false when ext_settings_menu is false or non-Windows
 
 // Frontend hooks (ui/frontend/frontend.cpp).
 bool SETTINGS_frontend_intercept_config(SBYTE* out_mode); // redirects FE_CONFIG -> FE_SETTINGS when enabled

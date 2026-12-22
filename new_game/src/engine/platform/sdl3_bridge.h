@@ -13,19 +13,30 @@
 
 // Create an SDL3 window with OpenGL support.
 // - Windowed (fullscreen=false): uses width/height as physical pixels.
-// - Borderless (fullscreen=true, exclusive_fullscreen=false): canonical
-//   SDL_WINDOW_FULLSCREEN with SDL_SetWindowFullscreenMode(win, nullptr) on
-//   all platforms (uses desktop resolution; width/height are ignored).
+// - Borderless (fullscreen=true, exclusive_fullscreen=false, borderless_live=false):
+//   canonical SDL_WINDOW_FULLSCREEN with SDL_SetWindowFullscreenMode(win, nullptr)
+//   on all platforms (uses desktop resolution; width/height are ignored).
+// - Borderless (Live) (Windows-only; fullscreen=true, exclusive_fullscreen=false,
+//   borderless_live=true): non-fullscreen SDL_WINDOW_BORDERLESS sized
+//   (mode->w, mode->h + 1) positioned at (bounds.x, bounds.y - 1) so the window
+//   stays DWM-composited for live OS screenshots / capture on NVIDIA with zero
+//   horizontal multi-monitor bleed; sdl3_window_get_drawable_size() hides the
+//   extra top row. Ignored on non-Windows (treated as clean Borderless).
 // - Exclusive Fullscreen (fullscreen=true, exclusive_fullscreen=true):
 //   canonical SDL_WINDOW_FULLSCREEN matched to the highest-refresh-rate
 //   hardware SDL_DisplayMode for physical width/height (0x0 = desktop native),
 //   safely falling back to Borderless if no hardware mode matches.
 bool sdl3_window_create(const char* title, int width, int height,
-    bool fullscreen, bool exclusive_fullscreen = false);
+    bool fullscreen, bool exclusive_fullscreen = false,
+    bool borderless_live = false);
 
 // Returns true if the window is currently running in Exclusive Fullscreen
-// (false in Borderless, Windowed, or after a fallback to Borderless).
+// (false in Borderless, Borderless (Live), Windowed, or after a fallback).
 bool sdl3_window_is_exclusive_fullscreen();
+
+// Returns true if the window is currently running in Windows Borderless (Live)
+// mode (non-fullscreen SDL_WINDOW_BORDERLESS with +1px top-edge height pad).
+bool sdl3_window_is_borderless_live();
 
 // Destroy the SDL3 window.
 void sdl3_window_destroy();
@@ -143,12 +154,13 @@ bool sdl3_gl_get_swap_interval(int* interval);
 
 // Apply a VSync strategy based on user preference and current window mode.
 // Chooses between three paths internally:
-//   vsync=off            → SetSwapInterval(0), no DwmFlush.           (max FPS, tearing)
-//   vsync=on, fullscreen → SetSwapInterval(1), no DwmFlush.           (driver VSync; Borderless & Exclusive)
-//   vsync=on, windowed   → SetSwapInterval(0) + DwmFlush() on swap    (on Windows only;
-//                          avoids the WDDM-throttle hang triggered by hard driver
-//                          VSync on affected NVIDIA hardware in DWM-composited
-//                          windows). On non-Windows falls back to driver VSync.
+//   vsync=off                             → SetSwapInterval(0), no DwmFlush. (max FPS, tearing)
+//   vsync=on, Borderless / Exclusive FS   → SetSwapInterval(1), no DwmFlush. (driver VSync)
+//   vsync=on, Borderless (Live) / Windowed → SetSwapInterval(0) + DwmFlush() on swap
+//                                           (on Windows only; avoids the WDDM-throttle hang
+//                                           triggered by hard driver VSync on affected NVIDIA
+//                                           hardware in DWM-composited windows). On non-Windows
+//                                           falls back to driver VSync.
 // Call after the window exists and the GL context is current. Safe to call again
 // later if the window mode changes (e.g. windowed ↔ fullscreen toggle).
 void sdl3_gl_configure_vsync(bool vsync_enabled);

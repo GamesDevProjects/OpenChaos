@@ -31,6 +31,14 @@ static const int WINDOW_ICON_RGBA_CHANNELS = 4;
 static const int FALLBACK_WINDOW_W = 640;
 static const int FALLBACK_WINDOW_H = 480;
 
+#ifdef _WIN32
+// Extra logical height (1px) added above the top edge (bounds.y - 1) in
+// Windows Borderless (Live) mode so the window does not match exact display
+// dimensions and stays DWM-composited on NVIDIA drivers (live PrintScreen /
+// capture) with zero horizontal bleed onto adjacent monitors.
+static const int BORDERLESS_LIVE_EXTRA_H_LOGICAL = 1;
+#endif
+
 // ===========================================================================
 // Window
 // ===========================================================================
@@ -49,6 +57,11 @@ static bool s_use_dwm_flush = false;
 // always know the exact mode regardless of whether the window is still hidden.
 static bool s_is_fullscreen = false;
 static bool s_is_exclusive_fullscreen = false;
+static bool s_is_borderless_live = false;
+// Extra physical height (top row) hidden from sdl3_window_get_drawable_size()
+// in Windows Borderless (Live) mode so OpenGL bottom-left glViewport(0, 0, W, H)
+// maps 1:1 to visible screen pixels. 0 in all other modes.
+static int s_borderless_live_extra_h = 0;
 
 static void mode_to_phys(const SDL_DisplayMode* m, int* pw, int* ph)
 {
@@ -163,7 +176,7 @@ static void set_window_icon(SDL_Window* window)
 }
 
 bool sdl3_window_create(const char* title, int width, int height,
-    bool fullscreen, bool exclusive_fullscreen)
+    bool fullscreen, bool exclusive_fullscreen, bool borderless_live)
 {
     if (s_window)
         return false;
@@ -175,6 +188,8 @@ bool sdl3_window_create(const char* title, int width, int height,
 
     s_is_fullscreen = false;
     s_is_exclusive_fullscreen = false;
+    s_is_borderless_live = false;
+    s_borderless_live_extra_h = 0;
 
     // No MSAA on the default framebuffer — antialiasing is done in the
     // composition pass via FXAA (see postprocess/composition.cpp). Scene
@@ -202,35 +217,65 @@ bool sdl3_window_create(const char* title, int width, int height,
     bool exclusive_matched = false;
     SDL_DisplayMode matched_mode = {};
     const SDL_DisplayMode* desktop_mode = nullptr;
+#ifdef _WIN32
+    const bool use_borderless_live = fullscreen && !exclusive_fullscreen && borderless_live;
+    bool borderless_live_active = false;
+    SDL_Rect borderless_live_bounds = { 0, 0, 0, 0 };
+#else
+    (void)borderless_live;
+#endif
 
     if (fullscreen) {
-        // Canonical cross-platform SDL_WINDOW_FULLSCREEN for both Borderless
-        // (SDL_SetWindowFullscreenMode(win, nullptr)) and Exclusive Fullscreen
-        // (SDL_SetWindowFullscreenMode(win, &matched_mode)).
         SDL_DisplayID display = SDL_GetPrimaryDisplay();
         desktop_mode = (display != 0) ? SDL_GetDesktopDisplayMode(display) : nullptr;
 
-        if (exclusive_fullscreen) {
-            exclusive_matched = find_best_fullscreen_mode(
-                display, requested_phys_w, requested_phys_h, &matched_mode);
-            if (exclusive_matched) {
-                width = matched_mode.w;
-                height = matched_mode.h;
-            } else {
-                fprintf(stderr,
-                    "SDL3: no hardware fullscreen mode matches %dx%d; falling back to Borderless\n",
-                    requested_phys_w, requested_phys_h);
-                if (desktop_mode) {
-                    width = desktop_mode->w;
-                    height = desktop_mode->h;
-                }
+#ifdef _WIN32
+        if (use_borderless_live && desktop_mode) {
+            // Windows Borderless (Live): plain SDL_WINDOW_BORDERLESS (not
+            // SDL_WINDOW_FULLSCREEN) sized (mode->w, mode->h + 1) and placed at
+            // (bounds.x, bounds.y - 1). Because the window does not match exact
+            // display dimensions, NVIDIA drivers keep it DWM-composited instead
+            // of promoting it to direct scan-out (SDL #12791), keeping OS
+            // screenshots and live capture up to date with zero horizontal bleed.
+            if (!SDL_GetDisplayBounds(display, &borderless_live_bounds)) {
+                borderless_live_bounds.x = 0;
+                borderless_live_bounds.y = 0;
+                borderless_live_bounds.w = desktop_mode->w;
+                borderless_live_bounds.h = desktop_mode->h;
             }
-        } else if (desktop_mode) {
             width = desktop_mode->w;
-            height = desktop_mode->h;
-        }
+            height = desktop_mode->h + BORDERLESS_LIVE_EXTRA_H_LOGICAL;
+            flags &= ~SDL_WINDOW_RESIZABLE;
+            flags |= SDL_WINDOW_BORDERLESS;
+            borderless_live_active = true;
+        } else
+#endif
+        {
+            // Canonical cross-platform SDL_WINDOW_FULLSCREEN for both Borderless
+            // (SDL_SetWindowFullscreenMode(win, nullptr)) and Exclusive Fullscreen
+            // (SDL_SetWindowFullscreenMode(win, &matched_mode)).
+            if (exclusive_fullscreen) {
+                exclusive_matched = find_best_fullscreen_mode(
+                    display, requested_phys_w, requested_phys_h, &matched_mode);
+                if (exclusive_matched) {
+                    width = matched_mode.w;
+                    height = matched_mode.h;
+                } else {
+                    fprintf(stderr,
+                        "SDL3: no hardware fullscreen mode matches %dx%d; falling back to Borderless\n",
+                        requested_phys_w, requested_phys_h);
+                    if (desktop_mode) {
+                        width = desktop_mode->w;
+                        height = desktop_mode->h;
+                    }
+                }
+            } else if (desktop_mode) {
+                width = desktop_mode->w;
+                height = desktop_mode->h;
+            }
 
-        flags |= SDL_WINDOW_FULLSCREEN;
+            flags |= SDL_WINDOW_FULLSCREEN;
+        }
     }
 
     if (width <= 0)
@@ -284,6 +329,27 @@ bool sdl3_window_create(const char* title, int width, int height,
                 SDL_WINDOWPOS_CENTERED);
         }
     } else {
+#ifdef _WIN32
+        if (borderless_live_active) {
+            // Position at (bounds.x, bounds.y - 1) so the extra 1 logical px
+            // hangs off-screen above the top edge of the monitor. Deliberately
+            // no SDL_SetWindowFullscreenMode call (which would snap the window
+            // back to exact display dimensions).
+            SDL_SetWindowPosition(s_window,
+                borderless_live_bounds.x,
+                borderless_live_bounds.y - BORDERLESS_LIVE_EXTRA_H_LOGICAL);
+
+            // Convert the 1 logical px pad to physical pixels so
+            // sdl3_window_get_drawable_size() hides the off-screen top row.
+            const float density = SDL_GetWindowPixelDensity(s_window);
+            const float effective_density = (density > 0.0f) ? density : 1.0f;
+            int extra_h = (int)((float)BORDERLESS_LIVE_EXTRA_H_LOGICAL * effective_density + 0.5f);
+            if (extra_h < 1)
+                extra_h = 1;
+            s_borderless_live_extra_h = extra_h;
+            s_is_borderless_live = true;
+        } else
+#endif
         if (exclusive_matched) {
             if (SDL_SetWindowFullscreenMode(s_window, &matched_mode)) {
                 s_is_exclusive_fullscreen = true;
@@ -313,6 +379,11 @@ bool sdl3_window_is_exclusive_fullscreen()
     return s_window && s_is_exclusive_fullscreen;
 }
 
+bool sdl3_window_is_borderless_live()
+{
+    return s_window && s_is_borderless_live;
+}
+
 void sdl3_window_destroy()
 {
     if (s_window) {
@@ -321,6 +392,8 @@ void sdl3_window_destroy()
     }
     s_is_fullscreen = false;
     s_is_exclusive_fullscreen = false;
+    s_is_borderless_live = false;
+    s_borderless_live_extra_h = 0;
 }
 
 void sdl3_window_show()
@@ -367,7 +440,14 @@ void sdl3_window_get_center(int* x, int* y)
 void sdl3_window_get_drawable_size(int* w, int* h)
 {
     if (s_window) {
-        SDL_GetWindowSizeInPixels(s_window, w, h);
+        int pw = 0, ph = 0;
+        SDL_GetWindowSizeInPixels(s_window, &pw, &ph);
+        if (s_borderless_live_extra_h > 0 && ph > s_borderless_live_extra_h)
+            ph -= s_borderless_live_extra_h;
+        if (w)
+            *w = pw;
+        if (h)
+            *h = ph;
     } else {
         if (w)
             *w = 0;
@@ -677,9 +757,10 @@ void sdl3_gl_swap()
 {
 #ifdef _WIN32
     // Only when the active strategy needs it — see sdl3_gl_configure_vsync().
-    // Enabled only for Windowed + VSync on Windows (avoids the WDDM-throttle
-    // hang); fullscreen modes (Borderless & Exclusive) use driver VSync via
-    // SetSwapInterval(1), and VSync=off skips pacing entirely.
+    // Enabled for Borderless (Live) and Windowed + VSync on Windows (avoids the
+    // WDDM-throttle hang on DWM-composited windows); clean Borderless and
+    // Exclusive Fullscreen use driver VSync via SetSwapInterval(1), and
+    // VSync=off skips pacing entirely.
     if (s_use_dwm_flush)
         DwmFlush();
 #endif
@@ -692,14 +773,14 @@ void sdl3_gl_configure_vsync(bool vsync_enabled)
     // Three paths:
     //   1. vsync_enabled=false → driver VSync off (SetSwapInterval(0)), no
     //      DwmFlush. Max FPS, tearing.
-    //   2. vsync_enabled=true, fullscreen (Borderless or Exclusive Fullscreen,
-    //      both using SDL_WINDOW_FULLSCREEN) → driver VSync (SetSwapInterval(1)),
+    //   2. vsync_enabled=true, clean Borderless or Exclusive Fullscreen (both
+    //      using SDL_WINDOW_FULLSCREEN) → driver VSync (SetSwapInterval(1)),
     //      no DwmFlush.
-    //   3. vsync_enabled=true, windowed on Windows → SetSwapInterval(0) +
-    //      DwmFlush() on swap. Preserves WDDM-throttle hang avoidance on
-    //      affected NVIDIA hardware in DWM-composited windowed mode. On
-    //      non-Windows platforms, windowed mode uses regular driver VSync
-    //      (SetSwapInterval(1)).
+    //   3. vsync_enabled=true, Borderless (Live) or Windowed on Windows →
+    //      SetSwapInterval(0) + DwmFlush() on swap. Preserves WDDM-throttle
+    //      hang avoidance on affected NVIDIA hardware in DWM-composited
+    //      windows. On non-Windows platforms, all modes use regular driver
+    //      VSync (SetSwapInterval(1)).
     if (!vsync_enabled) {
         SDL_GL_SetSwapInterval(0);
         s_use_dwm_flush = false;
@@ -707,9 +788,10 @@ void sdl3_gl_configure_vsync(bool vsync_enabled)
     }
 
 #ifdef _WIN32
-    const bool fullscreen = s_window
+    const bool use_driver_vsync = s_window
+        && !s_is_borderless_live
         && (s_is_fullscreen || (SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN) != 0);
-    if (fullscreen) {
+    if (use_driver_vsync) {
         SDL_GL_SetSwapInterval(1);
         s_use_dwm_flush = false;
     } else {

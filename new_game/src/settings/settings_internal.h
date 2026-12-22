@@ -73,10 +73,11 @@ void SETTINGS_set_crt_effect(bool enabled);
 // ---- Video (restart-staged: display mode & resolutions) --------------------
 
 enum class SettingsDisplayMode : int {
-    Borderless = 0, // video.fullscreen = true,  video.exclusive_fullscreen = false
-    Fullscreen = 1, // video.fullscreen = true,  video.exclusive_fullscreen = true
-    Windowed = 2,   // video.fullscreen = false, video.exclusive_fullscreen = false
-    Count = 3
+    Borderless = 0,     // video.fullscreen = true,  exclusive_fullscreen = false, borderless_live = false
+    BorderlessLive = 1, // video.fullscreen = true,  exclusive_fullscreen = false, borderless_live = true (_WIN32 only)
+    Fullscreen = 2,     // video.fullscreen = true,  exclusive_fullscreen = true,  borderless_live = false
+    Windowed = 3,       // video.fullscreen = false, exclusive_fullscreen = false, borderless_live = false
+    Count = 4
 };
 
 SettingsDisplayMode SETTINGS_get_display_mode(void);

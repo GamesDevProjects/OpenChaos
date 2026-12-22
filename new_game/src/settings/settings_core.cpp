@@ -119,6 +119,17 @@ bool SETTINGS_get_exclusive_fullscreen(void)
     return OC_CONFIG_get_int("video", "exclusive_fullscreen", 0) != 0;
 }
 
+bool SETTINGS_get_borderless_live(void)
+{
+#ifdef _WIN32
+    if (!g_feature_flags.ext_settings_menu)
+        return false;
+    return OC_CONFIG_get_int("video", "borderless_live", 0) != 0;
+#else
+    return false;
+#endif
+}
+
 // ---- Helpers ---------------------------------------------------------------
 
 float SETTINGS_step_float(float current, int dir, float step, float lo, float hi)
@@ -251,8 +262,13 @@ SettingsDisplayMode SETTINGS_get_display_mode(void)
     const bool fullscreen = OC_CONFIG_get_int("video", "fullscreen", 1) != 0;
     if (!fullscreen)
         return SettingsDisplayMode::Windowed;
-    const bool exclusive = SETTINGS_get_exclusive_fullscreen();
-    return exclusive ? SettingsDisplayMode::Fullscreen : SettingsDisplayMode::Borderless;
+    if (SETTINGS_get_exclusive_fullscreen())
+        return SettingsDisplayMode::Fullscreen;
+#ifdef _WIN32
+    if (SETTINGS_get_borderless_live())
+        return SettingsDisplayMode::BorderlessLive;
+#endif
+    return SettingsDisplayMode::Borderless;
 }
 
 void SETTINGS_get_fullscreen_resolution(int* out_w, int* out_h)
@@ -377,8 +393,14 @@ void SETTINGS_save_display_restart_settings(
     if (mode_changed) {
         const bool fullscreen = (mode != SettingsDisplayMode::Windowed);
         const bool exclusive = (mode == SettingsDisplayMode::Fullscreen);
+#ifdef _WIN32
+        const bool borderless_live = (mode == SettingsDisplayMode::BorderlessLive);
+#else
+        const bool borderless_live = false;
+#endif
         OC_CONFIG_set_bool("video", "fullscreen", fullscreen);
         OC_CONFIG_set_bool("video", "exclusive_fullscreen", exclusive);
+        OC_CONFIG_set_bool("video", "borderless_live", borderless_live);
     }
 
     if (fs_res_changed && fs_w > 0 && fs_h > 0) {

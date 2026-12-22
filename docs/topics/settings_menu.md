@@ -2,14 +2,14 @@
 
 Documented: 2026-12-22
 
-A unified 5-tab **Settings** menu accessible from both the **Main Menu** (`Options`) and the **Pause Menu** (`Settings`). It exposes OpenChaos's existing JSON configuration keys in-game, adds runtime **Field of View** scaling, optional **Ultrawide** aspect unlock, and 3 canonical display modes (**Borderless**, **Fullscreen**, **Windowed**), updates live settings immediately without a restart, and provides a safe **Apply & Restart** staging flow for display mode, resolution, and language changes.
+A unified 5-tab **Settings** menu accessible from both the **Main Menu** (`Options`) and the **Pause Menu** (`Settings`). It exposes OpenChaos's existing JSON configuration keys in-game, adds runtime **Field of View** scaling, optional **Ultrawide** aspect unlock, and canonical display modes (**Borderless**, Windows-only **Borderless (Live)**, **Fullscreen**, **Windowed**), updates live settings immediately without a restart, and provides a safe **Apply & Restart** staging flow for display mode, resolution, and language changes.
 
 ## Enabling it
 
 Behind the compile-time feature flag `ext_settings_menu` in `new_game/src/feature_flags.h` and `new_game/src/feature_flags.cpp` (enabled in GamesDevProjects builds).
 
-- **When `ext_settings_menu = true`:** Main Menu `Options` opens the unified 5-tab Settings screen (`FE_SETTINGS`), Pause Menu adds a `SETTINGS` row (`GAMEMENU_MENU_TYPE_SETTINGS`), Exclusive Fullscreen (`video.exclusive_fullscreen`) is honored, and runtime FOV (`video.fov_scale`) and ultrawide unlock (`video.ultrawide_unlock`) are active.
-- **When `ext_settings_menu = false`:** all UI hooks are no-ops, Main Menu `Options` opens the original `FE_CONFIG` screen, Pause Menu keeps its pre-feature items and spacing, `video.exclusive_fullscreen` is treated as `false` (Borderless / Windowed only), FOV uses compile-time `OC_FOV_MULTIPLIER` (`1.0f`), and the `18:9` upper aspect clamp (`FOV_CAP_ASPECT`) stays unconditionally enforced.
+- **When `ext_settings_menu = true`:** Main Menu `Options` opens the unified 5-tab Settings screen (`FE_SETTINGS`), Pause Menu adds a `SETTINGS` row (`GAMEMENU_MENU_TYPE_SETTINGS`), Exclusive Fullscreen (`video.exclusive_fullscreen`) and Windows `Borderless (Live)` (`video.borderless_live`) are honored, and runtime FOV (`video.fov_scale`) and ultrawide unlock (`video.ultrawide_unlock`) are active.
+- **When `ext_settings_menu = false`:** all UI hooks are no-ops, Main Menu `Options` opens the original `FE_CONFIG` screen, Pause Menu keeps its pre-feature items and spacing, `video.exclusive_fullscreen` and `video.borderless_live` are treated as `false` (Borderless / Windowed only), FOV uses compile-time `OC_FOV_MULTIPLIER` (`1.0f`), and the `18:9` upper aspect clamp (`FOV_CAP_ASPECT`) stays unconditionally enforced.
 
 ## Entry points and controls
 
@@ -33,7 +33,7 @@ All settings persist to `OpenChaos.config.json` in the OS per-user data folder:
 - **macOS:** `~/Library/Application Support/OpenChaos/OpenChaos.config.json`
 - **Linux:** `~/.local/share/OpenChaos/OpenChaos.config.json`
 
-`build_defaults_and_migrate()` in `new_game/src/engine/io/oc_config.cpp` initializes `video.exclusive_fullscreen` (`false`), `video.fullscreen_width` (`0`), `video.fullscreen_height` (`0`), `video.fov_scale` (`1.0`), and `video.ultrawide_unlock` (`false`), and `OC_CONFIG_set_bool()` guarantees that boolean keys (including `exclusive_fullscreen` and `ultrawide_unlock`) are serialized as native JSON booleans (`true`/`false`) even in pre-existing config files.
+`build_defaults_and_migrate()` in `new_game/src/engine/io/oc_config.cpp` initializes `video.exclusive_fullscreen` (`false`), `video.borderless_live` (`false`), `video.fullscreen_width` (`0`), `video.fullscreen_height` (`0`), `video.fov_scale` (`1.0`), and `video.ultrawide_unlock` (`false`), and `OC_CONFIG_set_bool()` guarantees that boolean keys (including `exclusive_fullscreen`, `borderless_live`, and `ultrawide_unlock`) are serialized as native JSON booleans (`true`/`false`) even in pre-existing config files.
 
 ## Tabs and settings reference
 
@@ -41,13 +41,13 @@ All settings persist to `OpenChaos.config.json` in the OS per-user data folder:
 
 | Label | Config key | Type / Range / Presets | Default | Apply mode |
 |---|---|---|---|---|
-| Display Mode | `video.fullscreen`, `video.exclusive_fullscreen` | `Borderless` (`true`/`false`), `Fullscreen` (`true`/`true`), `Windowed` (`false`/`false`) | `Borderless` | Restart-staged (Main Menu only) |
-| Resolution | `video.fullscreen_width`, `video.fullscreen_height` / `video.windowed_width`, `video.windowed_height` | Fullscreen: raw hardware SDL3 modes (`0x0` = desktop native). Windowed: hardware modes + presets (`>= 640x480`, `<= desktop`). Disabled in Borderless (displays `Native Desktop`) | `0 x 0` (FS) / `640 x 480` (Win) | Restart-staged (Main Menu only; independent FS & Windowed sizes; clears `video.windowed_maximized = false` in Windowed) |
+| Display Mode | `video.fullscreen`, `video.exclusive_fullscreen`, `video.borderless_live` | `Borderless` (`true`/`false`/`false`), `Borderless (Live)` (`true`/`false`/`true`, Windows only), `Fullscreen` (`true`/`true`/`false`), `Windowed` (`false`/`false`/`false`) | `Borderless` | Restart-staged (Main Menu only) |
+| Resolution | `video.fullscreen_width`, `video.fullscreen_height` / `video.windowed_width`, `video.windowed_height` | Fullscreen: raw hardware SDL3 modes (`0x0` = desktop native). Windowed: hardware modes + presets (`>= 640x480`, `<= desktop`). Disabled in Borderless and Borderless (Live) (displays `Native Desktop`) | `0 x 0` (FS) / `640 x 480` (Win) | Restart-staged (Main Menu only; independent FS & Windowed sizes; clears `video.windowed_maximized = false` in Windowed) |
 | Render Scale | `video.render_scale` | `float` `0.25`–`1.00`, step `0.05` (`25%`–`100%`) | `1.00` | Live (`ge_resize_display()`) |
 | Field of View | `video.fov_scale` | `float` `0.75`–`1.40`, step `0.05` (`0.75x`–`1.40x`) | `1.00` | Live (`AENG_lens` + `POLY_our_zoom` / `POLY_sprite_scale`) |
 | Aspect Ratio Limit | `video.ultrawide_unlock` | `bool` (`18:9 Cap` / `Unlocked`) | `false` | Live (`ge_resize_display()`; portrait floor `FOV_MIN_ASPECT` remains enforced) |
 | FPS Limit | `video.fps_cap` | `int`: `30, 60, 75, 90, 120, 144, 165, 240, 300, Unlimited (0)` | `300` | Live (`g_render_fps_cap`; custom JSON values preserved until stepped) |
-| VSync | `video.vsync` | `bool` (`On` / `Off`) | `true` | Live (`sdl3_gl_configure_vsync()`: driver VSync in Borderless/Fullscreen, `DwmFlush` in Windowed on Windows) |
+| VSync | `video.vsync` | `bool` (`On` / `Off`) | `true` | Live (`sdl3_gl_configure_vsync()`: driver VSync in Borderless/Fullscreen, `DwmFlush` in Borderless (Live)/Windowed on Windows) |
 | Antialiasing (FXAA) | `video.antialiasing` | `bool` (`On` / `Off`) | `true` | Live (`composition_set_aa()`) |
 | CRT Effect | `video.crt_effect` | `bool` (`On` / `Off`) | `false` | Live (`g_crt_enabled`) |
 
@@ -100,19 +100,20 @@ All Graphics toggles persist immediately and apply live through `AENG_get_detail
 
 ## Display modes, VSync strategy, and restart-staging flow
 
-All platforms use canonical SDL3 fullscreen (`SDL_WINDOW_FULLSCREEN`, with no Windows `+1px` width hack):
+Clean **Borderless** (`SDL_WINDOW_FULLSCREEN`, `nullptr` mode) is the default on all platforms, alongside **Fullscreen** (Exclusive), **Windowed**, and an optional Windows-only **Borderless (Live)** mode for live OS screenshots and window capture without driver tweaks:
 
-- **Borderless** (`video.fullscreen: true`, `video.exclusive_fullscreen: false`): calls `SDL_SetWindowFullscreenMode(win, nullptr)` at the desktop resolution. Adjust internal resolution via **Render Scale**.
-- **Fullscreen** (`video.fullscreen: true`, `video.exclusive_fullscreen: true`): matches `(video.fullscreen_width, video.fullscreen_height)` (or desktop native when `0 x 0`) against `SDL_GetFullscreenDisplayModes()`, choosing the matching physical-pixel mode with the highest refresh rate, and calls `SDL_SetWindowFullscreenMode(win, &matched_mode)`. If no hardware mode matches or setting the mode fails, it safely falls back to Borderless (`nullptr`).
+- **Borderless** (`video.fullscreen: true`, `video.exclusive_fullscreen: false`, `video.borderless_live: false`): default mode; calls `SDL_SetWindowFullscreenMode(win, nullptr)` at the desktop resolution. Adjust internal resolution via **Render Scale**.
+- **Borderless (Live)** *(Windows only; `video.fullscreen: true`, `video.exclusive_fullscreen: false`, `video.borderless_live: true`)*: creates a non-fullscreen `SDL_WINDOW_BORDERLESS` window sized `(mode->w, mode->h + 1)` positioned at `(bounds.x, bounds.y - 1)` so NVIDIA drivers keep it DWM-composited instead of promoting it to direct scan-out (allowing `PrintScreen`, `Win+Shift+S`, Discord window capture, and streaming to capture live frames without changing driver settings). Placing the extra 1 logical pixel off-screen above the top edge avoids any horizontal bleed onto adjacent monitors, while `sdl3_window_get_drawable_size()` subtracts the density-scaled 1px from drawable height so OpenGL's bottom-left `glViewport(0, 0, W, H)` maps 1:1 to visible screen pixels. Ignored on non-Windows platforms (treated as clean Borderless).
+- **Fullscreen** (`video.fullscreen: true`, `video.exclusive_fullscreen: true`, `video.borderless_live: false`): matches `(video.fullscreen_width, video.fullscreen_height)` (or desktop native when `0 x 0`) against `SDL_GetFullscreenDisplayModes()`, choosing the matching physical-pixel mode with the highest refresh rate, and calls `SDL_SetWindowFullscreenMode(win, &matched_mode)`. If no hardware mode matches or setting the mode fails, it safely falls back to Borderless (`nullptr`).
 - **Windowed** (`video.fullscreen: false`): resizable desktop window sized to `(video.windowed_width, video.windowed_height)` physical pixels (or CLI `--windowed` / `--width` / `--height` overrides).
 
 **VSync strategy (`sdl3_gl_configure_vsync()`):**
 
 - **VSync Off:** `SDL_GL_SetSwapInterval(0)`, no `DwmFlush()`.
 - **VSync On in Borderless / Fullscreen:** driver VSync `SDL_GL_SetSwapInterval(1)`, no `DwmFlush()`.
-- **VSync On in Windowed (Windows):** `SDL_GL_SetSwapInterval(0)` + `DwmFlush()` on swap, preserving WDDM-throttle hang avoidance on affected NVIDIA hardware in DWM-composited windows. Non-Windows platforms use `SDL_GL_SetSwapInterval(1)` in all modes.
+- **VSync On in Borderless (Live) / Windowed (Windows):** `SDL_GL_SetSwapInterval(0)` + `DwmFlush()` on swap, preserving WDDM-throttle hang avoidance on affected NVIDIA hardware in DWM-composited windows. Non-Windows platforms use `SDL_GL_SetSwapInterval(1)` in all modes.
 
-> **Windows 11 + NVIDIA PrintScreen / Snipping Tool tip:** in OpenGL Borderless mode on Windows 11, the NVIDIA driver may promote a desktop-sized OpenGL window to direct scan-out, which can cause OS PrintScreen / Snipping Tool captures to lag by a frame. To keep OpenGL Borderless DWM-composited for OS screenshots, open **NVIDIA Control Panel -> Manage 3D Settings** and set **Vulkan/OpenGL present method** to **Prefer layered on DXGI Swapchain**.
+> **Windows 11 + NVIDIA PrintScreen / Snipping Tool tip:** if you prefer clean **Borderless** over **Borderless (Live)** and still want OS PrintScreen / Snipping Tool captures to stay live on NVIDIA, open **NVIDIA Control Panel -> Manage 3D Settings** and set **Vulkan/OpenGL present method** to **Prefer layered on DXGI Swapchain**. Or simply switch **Display Mode** to **Borderless (Live)** in Settings.
 
 Window-level settings (`Display Mode`, `Resolution`) and `Language` apply via `HOST_request_restart()` rather than recreating the SDL/OpenGL window live, avoiding DWM, HiDPI, and cursor-capture edge cases while reusing the proven localization restart path:
 
@@ -130,9 +131,9 @@ Two resolution lists back the **Resolution** row:
 
 In the Pause Menu (`in_pause == true`), restarting mid-mission would discard unsaved mission progress. Accordingly:
 
-- **Display Mode**, **Resolution**, and **Language** are rendered in muted grey (`COL_MUTED`), ignore Left/Right/Confirm edits, and show the footer hint: `Available in Main Menu only (requires restart).` When Display Mode is `Borderless`, **Resolution** displays `Native Desktop` instead of a numeric resolution.
+- **Display Mode**, **Resolution**, and **Language** are rendered in muted grey (`COL_MUTED`), ignore Left/Right/Confirm edits, and show the footer hint: `Available in Main Menu only (requires restart).` When Display Mode is `Borderless` or `Borderless (Live)`, **Resolution** displays `Native Desktop` instead of a numeric resolution.
 - All other rows (live Video, Graphics, Controls, Audio, and live Game settings) remain fully interactive over the live 3D scene.
-- In the Main Menu (`in_pause == false`), **Resolution** is also disabled while staged Display Mode is `Borderless`, displaying `Native Desktop` and showing the hint: `Borderless uses desktop resolution (use Render Scale).`
+- In the Main Menu (`in_pause == false`), **Resolution** is also disabled while staged Display Mode is `Borderless` or `Borderless (Live)`, displaying `Native Desktop` and showing the hint: `Borderless uses desktop resolution (use Render Scale).` Focusing **Display Mode** while staged or active as `Borderless (Live)` shows: `Borderless for screenshots & live capture. Applies on restart.`
 
 ## Minimal-invasion architecture
 
@@ -148,10 +149,10 @@ Outside `new_game/src/settings/`, edits are restricted to compact hook and sette
 | Area | Files | Purpose |
 |---|---|---|
 | Build & flag | `new_game/CMakeLists.txt`, `feature_flags.h/.cpp` | Compile `settings_core.cpp`/`settings_ui.cpp`; add `ext_settings_menu`. |
-| Config | `engine/io/oc_config.h/.cpp` | Add `exclusive_fullscreen`, `fullscreen_width`, `fullscreen_height`, `fov_scale`, and `ultrawide_unlock` defaults/migration and `OC_CONFIG_set_bool()`. |
+| Config | `engine/io/oc_config.h/.cpp` | Add `exclusive_fullscreen`, `borderless_live`, `fullscreen_width`, `fullscreen_height`, `fov_scale`, and `ultrawide_unlock` defaults/migration and `OC_CONFIG_set_bool()`. |
 | FOV & Graphics | `engine/graphics/pipeline/aeng.cpp`, `poly.cpp`, `poly_render.h/.cpp` | Use `SETTINGS_get_fov_scale()`; extend `AENG_get`/`set_detail_levels()` for `stars`, `moon_reflection`, `people_reflection`, and `filter`; add guarded `POLY_reinit_render_states()`. |
-| Ultrawide & FXAA | `backend_opengl/game/core.cpp`, `postprocess/composition.h/.cpp` | Gate `FOV_CAP_ASPECT` clamp on `!SETTINGS_get_ultrawide_unlock()` (keeping `FOV_MIN_ASPECT` unconditional), log 3 display modes in `OpenDisplay`, and add `composition_set_aa()` / `composition_get_aa()`. |
-| Display & Input | `engine/platform/sdl3_bridge.h/.cpp`, `engine/platform/host.cpp`, `camera/look_sensitivity.h/.cpp`, `engine/input/input_frame.h/.cpp` | Canonical `SDL_WINDOW_FULLSCREEN` (Borderless & Exclusive mode matching), `sdl3_display_get_resolutions()` / `sdl3_display_get_fullscreen_resolutions()`, mode-aware `sdl3_gl_configure_vsync()`, `CAM_reload_look_sensitivity()`, `input_frame_reload_deadzones()`, and wire `s_gameplay_deadzone_raw` into `apply_stick_deadzone()`. |
+| Ultrawide & FXAA | `backend_opengl/game/core.cpp`, `postprocess/composition.h/.cpp` | Gate `FOV_CAP_ASPECT` clamp on `!SETTINGS_get_ultrawide_unlock()` (keeping `FOV_MIN_ASPECT` unconditional), log display modes (including `Borderless (Live)`) in `OpenDisplay`, and add `composition_set_aa()` / `composition_get_aa()`. |
+| Display & Input | `engine/platform/sdl3_bridge.h/.cpp`, `engine/platform/host.cpp`, `camera/look_sensitivity.h/.cpp`, `engine/input/input_frame.h/.cpp` | Canonical `SDL_WINDOW_FULLSCREEN` (Borderless & Exclusive mode matching), Windows-only `Borderless (Live)` (`SDL_WINDOW_BORDERLESS` at `y - 1`, `h + 1` with drawable height adjustment), `sdl3_display_get_resolutions()` / `sdl3_display_get_fullscreen_resolutions()`, mode-aware `sdl3_gl_configure_vsync()`, `CAM_reload_look_sensitivity()`, `input_frame_reload_deadzones()`, and wire `s_gameplay_deadzone_raw` into `apply_stick_deadzone()`. |
 | Live Audio | `engine/audio/mfx_globals.h`, `mfx.h/.cpp` | Store unscaled `base_gain` on `MFX_Voice` and add `MFX_set_volumes_float()` to update active OpenAL sources live. |
 | Main Menu | `ui/frontend/frontend.h/.cpp` | Add `FE_SETTINGS` (`21`) and 1-line `SETTINGS_frontend_*` hooks. |
 | Pause Menu | `ui/menus/gamemenu_globals.h`, `gamemenu.cpp`, `missions/quicksave.cpp`, `achievements/achievements_ui.cpp` | Widen `GAMEMENU_Menu::word[]` to `GAMEMENU_MAX_WORDS = 10`, add `GAMEMENU_MENU_TYPE_SETTINGS` (`8`), use 30 px compact row pitch for 8 pause items above `QUICKSAVE_draw_menu_body()`, and wire `SETTINGS_pause_*` hooks. |
