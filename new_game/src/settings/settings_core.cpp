@@ -135,15 +135,15 @@ float SETTINGS_step_float(float current, int dir, float step, float lo, float hi
 
 void SETTINGS_set_fov_scale(float scale)
 {
+    ensure_video_cache_loaded();
     scale = clamp_float(scale, SETTINGS_FOV_MIN, SETTINGS_FOV_MAX);
-    s_video_cache_loaded = true;
     s_fov_scale = scale;
     OC_CONFIG_set_float("video", "fov_scale", scale);
 }
 
 void SETTINGS_set_ultrawide_unlock(bool enabled)
 {
-    s_video_cache_loaded = true;
+    ensure_video_cache_loaded();
     s_ultrawide_unlock = enabled;
     OC_CONFIG_set_bool("video", "ultrawide_unlock", enabled);
     ge_resize_display();

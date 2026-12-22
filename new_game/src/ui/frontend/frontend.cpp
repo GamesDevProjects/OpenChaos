@@ -19,6 +19,7 @@ extern SLONG ScreenHeight;
 #include "localization/localization.h"
 #include "missions/extra_missions.h"
 #include "achievements/achievements.h"
+#include "settings/settings.h"
 #include "engine/graphics/text/menufont.h"
 #include "engine/graphics/text/font2d.h"
 #include "engine/graphics/pipeline/polypage.h" // PolyPage::UIModeScope
@@ -382,6 +383,7 @@ void FRONTEND_init_xition(void)
     case FE_LOADSCREEN:
     case FE_SAVESCREEN:
     case FE_CONFIG:
+    case FE_SETTINGS:
         screenfull = screenfull_config;
         break;
     default:
@@ -441,6 +443,7 @@ void FRONTEND_stop_xition()
         break;
     case FE_CONFIG:
     case FE_CONFIG_AUDIO:
+    case FE_SETTINGS:
     case FE_LOADSCREEN:
     case FE_SAVESCREEN:
         ge_set_background_override(screenfull_config);
@@ -1189,6 +1192,7 @@ void FRONTEND_MissionHierarchy(CBYTE* script)
         case FE_CONFIG:
         case FE_CONFIG_AUDIO:
         case FE_CONFIG_OPTIONS:
+        case FE_SETTINGS:
         case FE_LOADSCREEN:
         case FE_SAVESCREEN:
             ge_set_background_override(screenfull_config);
@@ -1785,6 +1789,8 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
         menu_state.selected = 0;
     }
 
+    SETTINGS_frontend_intercept_config(&mode);
+
     switch (mode) {
     case FE_MAPSCREEN:
         menu_state.title = XLAT_str_ptr(X_START);
@@ -1810,6 +1816,7 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
     case FE_CONFIG_LANGUAGE:
     case FE_CONFIG_LANGUAGE_CONFIRM:
     case FE_ACHIEVEMENTS:
+    case FE_SETTINGS:
         menu_state.title = NULL;
         break;
     default:
@@ -1915,6 +1922,9 @@ void FRONTEND_mode(SBYTE mode, bool bDoTransition)
         break;
     case FE_ACHIEVEMENTS:
         ACHIEVEMENTS_on_frontend_mode(mode, bDoTransition);
+        break;
+    case FE_SETTINGS:
+        SETTINGS_frontend_on_mode(mode, bDoTransition);
         break;
     }
 
@@ -2225,6 +2235,7 @@ void FRONTEND_display_overlay()
 
     EXTRA_MISSIONS_display_overlay();
     ACHIEVEMENTS_frontend_display_overlay();
+    SETTINGS_frontend_display_overlay();
 
     POLY_frame_draw(UC_FALSE, UC_FALSE);
 }
@@ -2449,6 +2460,10 @@ static UBYTE FRONTEND_input(void)
     UBYTE ach_res = 0;
     if (ACHIEVEMENTS_frontend_handle_input(input, any_button, &ach_res))
         return ach_res;
+
+    UBYTE settings_res = 0;
+    if (SETTINGS_frontend_handle_input(input, any_button, &settings_res))
+        return settings_res;
 
     if (input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY)) {
         MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);

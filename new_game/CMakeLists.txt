@@ -620,6 +620,7 @@ set(SOURCES_NEW
 
     # --- Unified Settings Menu (feature flag ext_settings_menu) ---
     src/settings/settings_core.cpp
+    src/settings/settings_ui.cpp
 
     # === Localization mods ===
     src/localization/localization.cpp

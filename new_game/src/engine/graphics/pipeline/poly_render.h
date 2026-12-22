@@ -6,8 +6,9 @@
 // This file exists for include-path consistency.
 #include "engine/graphics/pipeline/poly.h"
 
-// Reset RenderStates_OK and immediately rebuild per-page render states so
-// live texture-filter changes (bilinear <-> nearest) take effect at once.
+// Rebuild per-page render states immediately if they are already initialised
+// (so live texture-filter changes take effect at once in-game without touching
+// uninitialised page state in the Frontend).
 void POLY_reinit_render_states(void);
 
 #endif // ENGINE_GRAPHICS_PIPELINE_POLY_RENDER_H

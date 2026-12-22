@@ -116,6 +116,8 @@ HELP_BODY_SOURCES = ["help_content_common.h", "help_content_kbm.cpp", "help_cont
 ACHIEVEMENTS_DIR = REPO / "new_game" / "src" / "achievements"
 ACHIEVEMENTS_CATALOG_SOURCE = ACHIEVEMENTS_DIR / "achievements_catalog.cpp"
 ACHIEVEMENTS_UI_SOURCE = ACHIEVEMENTS_DIR / "achievements_ui.cpp"
+SETTINGS_DIR = REPO / "new_game" / "src" / "settings"
+SETTINGS_SOURCES = [SETTINGS_DIR / "settings_ui.cpp", SETTINGS_DIR / "settings_core.cpp"]
 
 # Lang ids translated by the test mod (main menu, options, |N prompts, and the
 # pause menu's quick save items with their confirm dialog).
@@ -716,6 +718,23 @@ def read_achievement_strings():
     return out
 
 
+def read_settings_strings():
+    """Settings UI labels, hints, and modal copy routed through LOC_own*."""
+    out = []
+    seen = set()
+
+    for src in SETTINGS_SOURCES:
+        if src.is_file():
+            text = src.read_text(encoding="utf-8")
+            for m in re.finditer(r'LOC_own(?:_menu|_message)?\(\s*"((?:[^"\\]|\\.)*)"\s*\)', text):
+                s = c_unescape(m.group(1))
+                if s and s not in seen:
+                    seen.add(s)
+                    out.append(s)
+
+    return out
+
+
 def index_prefix(n):
     return bytes([INDEX_OPEN_BYTE]) + str(n).encode("ascii") + bytes([INDEX_CLOSE_BYTE])
 
@@ -845,7 +864,7 @@ def build_index_rows(game):
         named = message_files.get(citsez.rpartition("/")[2].lower(), [])
         level_messages.append((own, own + named + shared))
 
-    for text in OWN_STRINGS + read_help_strings() + read_achievement_strings():
+    for text in OWN_STRINGS + read_help_strings() + read_achievement_strings() + read_settings_strings():
         add(text.encode("utf-8"), "own", "OpenChaos")  # the bytes of the compiled literal
     for text in SAVES_STRINGS:
         add(text.encode("ascii"), "own", "OpenChaos", "saves")

@@ -1,0 +1,1951 @@
+// Unified Settings Menu — shared 5-tab UI for Main Menu (FE_SETTINGS) and
+// Pause Menu (GAMEMENU_MENU_TYPE_SETTINGS). Mirrors achievements_ui.cpp visual
+// and input patterns in virtual 640x480 space.
+//
+// All user-facing strings are static string literals routed through LOC_own()
+// or LOC_own_menu() so localization mods and make_testmod.py discover them.
+
+#include "settings/settings.h"
+#include "settings/settings_internal.h"
+
+#include "assets/sound_id.h"
+#include "engine/audio/mfx.h"
+#include "engine/graphics/pipeline/draw2d.h"
+#include "engine/graphics/pipeline/poly.h"
+#include "engine/graphics/pipeline/polypage.h"
+#include "engine/graphics/text/font2d.h"
+#include "engine/graphics/text/menufont.h"
+#include "engine/graphics/ui_coords.h"
+#include "engine/input/input_frame.h"
+#include "engine/input/keyboard_globals.h"
+#include "feature_flags.h"
+#include "game/action_map/act_menu.h"
+#include "game/action_map/input_codes.h"
+#include "game/input_actions.h"
+#include "localization/localization.h"
+#include "ui/frontend/frontend.h"
+#include "ui/frontend/frontend_globals.h"
+#include "ui/hud/panel.h"
+#include "ui/menus/gamemenu_globals.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace {
+
+// ---------------------------------------------------------------------------
+// Layout & visual constants (640x480 virtual UI space)
+// ---------------------------------------------------------------------------
+
+constexpr float VIRTUAL_SCREEN_W = 640.0f;
+constexpr float VIRTUAL_SCREEN_H = 480.0f;
+constexpr SLONG VIRTUAL_CENTRE_X = 320;
+constexpr SLONG PAUSE_TITLE_Y = 40;
+
+constexpr float FE_FADE_MAX = 63.0f;
+constexpr float MAX_BYTE_F = 255.0f;
+constexpr int MAX_BYTE_I = 255;
+constexpr UBYTE FE_FADE_OUT_BACK = 6; // fade_mode = 2 (out) | 4 (back)
+constexpr UBYTE FE_FADE_OUT_MASK = 3;
+constexpr UBYTE FE_FADE_OUT_STATE = 2;
+constexpr int ASCII_LIMIT = 0x80;
+constexpr int32_t STICK_AXIS_CENTER = 32768;
+
+// Pause-menu word[] capacity (automatically tracks GAMEMENU_Menu::word[]).
+constexpr int PAUSE_MENU_WORD_CAP = static_cast<int>(sizeof(GAMEMENU_Menu::word) / sizeof(GAMEMENU_Menu::word[0]));
+
+// Outer panel frame
+constexpr float BOX_X1 = 24.0f;
+constexpr float BOX_X2 = 616.0f;
+constexpr float BOX_PAD_X = 4.0f;
+constexpr float BORDER_THICKNESS = 2.0f;
+
+// Tab bar
+constexpr float TABS_Y1 = 86.0f;
+constexpr float TABS_Y2 = 110.0f;
+constexpr float TAB_INSET_Y = 2.0f;
+constexpr float TAB_GAP_X = 2.0f;
+constexpr SLONG TAB_TEXT_Y_OFFSET = 6;
+
+// Scrollable settings list
+constexpr float LIST_Y1 = 114.0f;
+constexpr float LIST_Y2 = 376.0f;
+constexpr int LIST_VISIBLE_ROWS = 9;
+constexpr float LIST_ROW_Y0 = 119.0f;
+constexpr float LIST_ROW_PITCH = 28.0f;
+constexpr float LIST_ROW_H = 26.0f;
+constexpr SLONG ROW_LABEL_X = static_cast<SLONG>(BOX_X1) + 14;
+constexpr SLONG ROW_VALUE_RIGHT_X = static_cast<SLONG>(BOX_X2) - 14;
+constexpr SLONG ROW_TEXT_Y_OFFSET = 6;
+constexpr SLONG ROW_LABEL_MAX_PX = 270;
+constexpr SLONG ROW_RESTART_TAG_GAP_PX = 10;
+
+// Scroll indicator triangles
+constexpr SLONG SCROLL_TRI_HALF_W = 6;
+constexpr SLONG SCROLL_UP_TIP_Y = 112;
+constexpr SLONG SCROLL_UP_BASE_Y = 117;
+constexpr SLONG SCROLL_DN_TIP_Y = 378;
+constexpr SLONG SCROLL_DN_BASE_Y = 373;
+
+// Inline slider bar (for Render Scale, FOV, Sensitivity, Deadzones, Volumes)
+constexpr float SLIDER_X1 = 398.0f;
+constexpr float SLIDER_W = 110.0f;
+constexpr float SLIDER_H = 8.0f;
+constexpr float SLIDER_Y_OFFSET = 9.0f;
+
+// Info / hint strip + pending restart banner
+constexpr float INFO_Y1 = 382.0f;
+constexpr float INFO_Y2 = 430.0f;
+constexpr SLONG INFO_TEXT_X = static_cast<SLONG>(BOX_X1) + 12;
+constexpr SLONG INFO_WRAP_W = static_cast<SLONG>(BOX_X2 - BOX_X1) - 24;
+constexpr SLONG INFO_LINE_PITCH = 17;
+constexpr SLONG INFO_LINE0_Y = static_cast<SLONG>(INFO_Y1) + 7;
+
+constexpr float PENDING_BAR_Y1 = INFO_Y1 + 2.0f;
+constexpr float PENDING_BAR_Y2 = INFO_Y1 + 23.0f;
+constexpr SLONG PENDING_TEXT_Y = static_cast<SLONG>(PENDING_BAR_Y1) + 4;
+constexpr SLONG PENDING_HINT_Y = static_cast<SLONG>(INFO_Y1) + 28;
+constexpr float APPLY_BTN_X1 = 466.0f;
+constexpr float APPLY_BTN_X2 = BOX_X2 - 6.0f;
+constexpr SLONG APPLY_BTN_CENTRE_X = static_cast<SLONG>((APPLY_BTN_X1 + APPLY_BTN_X2) * 0.5f);
+constexpr SLONG PENDING_MSG_MAX_PX = static_cast<SLONG>(APPLY_BTN_X1) - INFO_TEXT_X - 8;
+constexpr SLONG APPLY_BTN_TEXT_MAX_PX = static_cast<SLONG>(APPLY_BTN_X2 - APPLY_BTN_X1) - 8;
+
+// Footer controls legend
+constexpr SLONG FOOTER_Y = 442;
+
+// Confirmation modal (Apply & Restart vs Discard & Back)
+constexpr float MODAL_X1 = 110.0f;
+constexpr float MODAL_X2 = 530.0f;
+constexpr float MODAL_Y1 = 156.0f;
+constexpr float MODAL_Y2 = 320.0f;
+constexpr SLONG MODAL_TITLE_Y = 170;
+constexpr SLONG MODAL_MSG_Y = 198;
+constexpr SLONG MODAL_MSG_WRAP_W = 384;
+constexpr float MODAL_BTN_X1 = 154.0f;
+constexpr float MODAL_BTN_X2 = 486.0f;
+constexpr float MODAL_BTN0_Y1 = 246.0f;
+constexpr float MODAL_BTN_H = 26.0f;
+constexpr float MODAL_BTN_PITCH = 32.0f;
+constexpr SLONG MODAL_BTN_TEXT_Y_OFFSET = 6;
+constexpr int MODAL_OPTION_APPLY = 0;
+constexpr int MODAL_OPTION_DISCARD = 1;
+
+// Percentage display scaling
+constexpr float PERCENT_SCALE = 100.0f;
+constexpr int PERCENT_ROUND_MAX = 100;
+
+// Palette (0xRRGGBB for FONT2D, 0xAARRGGBB for PANEL_draw_quad)
+constexpr ULONG COL_WHITE = 0xFFFFFFu;
+constexpr ULONG COL_NORMAL = 0xCCD6E0u;
+constexpr ULONG COL_GOLD = 0xFFE088u;
+constexpr ULONG COL_ACCENT = 0x77DDFFu;
+constexpr ULONG COL_DIM = 0x99AABBu;
+constexpr ULONG COL_MUTED = 0x6E7D8Cu;
+constexpr ULONG COL_FOOTER = 0xDDDDDDu;
+constexpr ULONG COL_SHADOW = 0x000000u;
+
+// Frontend vs Pause backdrops (Pause is more translucent so live 3D changes show through)
+constexpr ULONG BG_PANEL_FE = 0xC80A1018u;
+constexpr ULONG BG_DETAIL_FE = 0xD4080E16u;
+constexpr ULONG BG_PANEL_PAUSE = 0xA80A1018u;
+constexpr ULONG BG_DETAIL_PAUSE = 0xB8080E16u;
+
+constexpr ULONG BG_TAB_SEL = 0xA82B4C7Eu;
+constexpr ULONG BG_TAB_FOCUS = 0xCC3B6CA8u;
+constexpr ULONG BG_TAB_BORDER = 0xE8FFE088u;
+constexpr ULONG BG_ROW_SEL = 0x962C4B68u;
+constexpr ULONG BG_ROW_SEL_DISABLED = 0x58242C36u;
+constexpr ULONG BG_SLIDER_TRACK = 0x961C2634u;
+constexpr ULONG BG_SLIDER_FILL = 0xE03AA8D8u;
+constexpr ULONG BG_SLIDER_FILL_SEL = 0xF055CCFFu;
+constexpr ULONG BG_PENDING_BAR = 0x90483810u;
+constexpr ULONG BG_APPLY_BTN = 0xB8705418u;
+constexpr ULONG BG_APPLY_BTN_FOCUS = 0xE8A87B1Cu;
+constexpr ULONG BG_MODAL_DIM = 0xA8000000u;
+constexpr ULONG BG_MODAL_BOX = 0xEC0C1422u;
+constexpr ULONG BG_MODAL_BORDER = 0xE8D9A426u;
+
+// ---------------------------------------------------------------------------
+// Tabs, rows, and UI state
+// ---------------------------------------------------------------------------
+
+enum class SettingsTab : int {
+    Video = 0,
+    Graphics = 1,
+    Controls = 2,
+    Audio = 3,
+    Game = 4,
+    Count = 5
+};
+
+enum class RowId : int {
+    // Video
+    DisplayMode,
+    WindowedResolution,
+    RenderScale,
+    FieldOfView,
+    UltrawideUnlock,
+    FpsLimit,
+    Vsync,
+    Antialiasing,
+    CrtEffect,
+
+    // Graphics (11 live detail toggles; dead detail_perspective is excluded)
+    DetailShadows,
+    DetailMoonReflection,
+    DetailPeopleReflection,
+    DetailPuddles,
+    DetailRain,
+    DetailMist,
+    DetailStars,
+    DetailSkyline,
+    DetailDirt,
+    DetailCrinkles,
+    DetailFilter,
+
+    // Controls
+    MouseSensitivity,
+    MouseInvertY,
+    GamepadSensitivity,
+    GamepadInvertY,
+    GamepadStickDeadzone,
+    GamepadMenuDeadzone,
+
+    // Audio
+    AudioSfx,
+    AudioAmbient,
+    AudioMusic,
+
+    // Game
+    ScannerTracking,
+    IntroMovies,
+    Language
+};
+
+struct LanguageChoice {
+    std::string folder; // "" for English, else mod folder name
+    std::string label;  // FONT2D-renderable display label
+};
+
+struct SettingsUIState {
+    bool in_pause = false;
+    int tab_idx = 0;
+    bool tab_bar_focused = false;
+    bool apply_bar_focused = false;
+    int selected_row = 0;
+    int scroll = 0;
+
+    // Staged restart-required fields (Main Menu only; untouched in Pause).
+    bool orig_fullscreen = true;
+    bool staged_fullscreen = true;
+    int orig_win_w = SETTINGS_MIN_WINDOW_W;
+    int orig_win_h = SETTINGS_MIN_WINDOW_H;
+    std::vector<SDL3_DisplaySize> resolutions;
+    int orig_res_idx = 0;
+    int staged_res_idx = 0;
+
+    std::vector<LanguageChoice> languages;
+    int orig_lang_idx = 0;
+    int staged_lang_idx = 0;
+
+    // Pending-restart confirmation modal (Main Menu only).
+    bool modal_open = false;
+    int modal_selection = MODAL_OPTION_APPLY;
+
+    // Active tab's visible row list (rebuilt when opening or switching tabs).
+    std::vector<RowId> rows;
+};
+
+SettingsUIState s_ui;
+
+// ---------------------------------------------------------------------------
+// Text & color helpers (matching achievements_ui.cpp)
+// ---------------------------------------------------------------------------
+
+ULONG scale_alpha(ULONG argb, float factor)
+{
+    const float clamped = std::clamp(factor, 0.0f, 1.0f);
+    const ULONG base_a = (argb >> 24) & 0xFFu;
+    const ULONG a = static_cast<ULONG>(static_cast<float>(base_a) * clamped);
+    return (a << 24) | (argb & 0x00FFFFFFu);
+}
+
+void draw_shadow_text(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
+{
+    if (!text || !text[0])
+        return;
+    CBYTE* s = const_cast<CBYTE*>(text);
+    FONT2D_DrawString(s, x + 1, y + 1, COL_SHADOW, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawString(s, x, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+}
+
+void draw_shadow_centred(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
+{
+    if (!text || !text[0])
+        return;
+    CBYTE* s = const_cast<CBYTE*>(text);
+    FONT2D_DrawStringCentred(s, x + 1, y + 1, COL_SHADOW, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawStringCentred(s, x, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+}
+
+void draw_shadow_right(const char* text, SLONG x, SLONG y, ULONG rgb, SWORD fade)
+{
+    if (!text || !text[0])
+        return;
+    CBYTE* s = const_cast<CBYTE*>(text);
+    FONT2D_DrawStringRightJustifyNoWrap(s, x + 1, y + 1, COL_SHADOW, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+    FONT2D_DrawStringRightJustifyNoWrap(s, x, y, rgb, SMALL_FONT_SCALE, POLY_PAGE_FONT2D, fade);
+}
+
+SLONG measure_text_px(const std::string& s)
+{
+    SLONG w = 0;
+    for (unsigned char c : s) {
+        w += FONT2D_GetLetterWidth(static_cast<CBYTE>(c));
+    }
+    return w;
+}
+
+std::string truncate_to_px(const std::string& s, SLONG max_px)
+{
+    if (max_px <= 0)
+        return "";
+    SLONG w = 0;
+    size_t i = 0;
+    for (; i < s.size(); ++i) {
+        const SLONG cw = FONT2D_GetLetterWidth(static_cast<CBYTE>(s[i]));
+        if (w + cw > max_px)
+            break;
+        w += cw;
+    }
+    if (i == s.size())
+        return s;
+
+    const SLONG ell_w = FONT2D_GetLetterWidth('.') * 3;
+    while (i > 0 && w + ell_w > max_px) {
+        --i;
+        w -= FONT2D_GetLetterWidth(static_cast<CBYTE>(s[i]));
+    }
+    return s.substr(0, i) + "...";
+}
+
+std::vector<std::string> wrap_text_lines(const char* text, SLONG max_px, int max_lines)
+{
+    std::vector<std::string> lines;
+    if (!text || !text[0] || max_px <= 0 || max_lines <= 0)
+        return lines;
+
+    std::string cur;
+    const char* p = text;
+    while (*p) {
+        while (*p == ' ')
+            ++p;
+        if (!*p)
+            break;
+        const char* start = p;
+        while (*p && *p != ' ' && *p != '\n')
+            ++p;
+        std::string word(start, static_cast<size_t>(p - start));
+
+        std::string cand = cur.empty() ? word : (cur + " " + word);
+        if (measure_text_px(cand) <= max_px) {
+            cur = std::move(cand);
+        } else {
+            if (!cur.empty()) {
+                lines.push_back(std::move(cur));
+                if (static_cast<int>(lines.size()) >= max_lines) {
+                    lines.back() = truncate_to_px(lines.back() + " " + word, max_px);
+                    return lines;
+                }
+            }
+            cur = truncate_to_px(word, max_px);
+        }
+        if (*p == '\n') {
+            ++p;
+            if (!cur.empty()) {
+                lines.push_back(std::move(cur));
+                cur.clear();
+                if (static_cast<int>(lines.size()) >= max_lines)
+                    return lines;
+            }
+        }
+    }
+    if (!cur.empty() && static_cast<int>(lines.size()) < max_lines) {
+        lines.push_back(std::move(cur));
+    }
+    return lines;
+}
+
+bool same_ascii_ci(const char* a, const char* b)
+{
+    if (!a || !b)
+        return false;
+    while (*a && *b) {
+        char ca = *a++;
+        char cb = *b++;
+        if (ca >= 'A' && ca <= 'Z')
+            ca = static_cast<char>(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z')
+            cb = static_cast<char>(cb - 'A' + 'a');
+        if (ca != cb)
+            return false;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+bool font2d_covers_string(const char* s)
+{
+    if (!s || !s[0])
+        return false;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
+        if (*p >= ASCII_LIMIT && !LOC_font2d_mapped(static_cast<CBYTE>(*p)))
+            return false;
+    }
+    return true;
+}
+
+std::string safe_mod_label(int mod_idx)
+{
+    const char* display = LOC_mod_display_name(mod_idx);
+    if (font2d_covers_string(display))
+        return std::string(display);
+
+    // Fall back to ASCII-safe folder name if the running font cannot draw display_name.
+    std::string folder = LOC_mod_name(mod_idx);
+    for (char& c : folder) {
+        if (static_cast<unsigned char>(c) >= ASCII_LIMIT)
+            c = '?';
+    }
+    return folder;
+}
+
+// ---------------------------------------------------------------------------
+// Pending-restart helpers
+// ---------------------------------------------------------------------------
+
+bool is_fullscreen_dirty(void)
+{
+    return !s_ui.in_pause && (s_ui.staged_fullscreen != s_ui.orig_fullscreen);
+}
+
+bool is_res_dirty(void)
+{
+    if (s_ui.in_pause || s_ui.staged_fullscreen || s_ui.resolutions.empty())
+        return false;
+    const int idx = std::clamp(s_ui.staged_res_idx, 0, static_cast<int>(s_ui.resolutions.size()) - 1);
+    const SDL3_DisplaySize& cur = s_ui.resolutions[idx];
+    return (cur.width != s_ui.orig_win_w) || (cur.height != s_ui.orig_win_h);
+}
+
+bool is_lang_dirty(void)
+{
+    return !s_ui.in_pause
+        && g_feature_flags.ext_localization_mods
+        && (s_ui.staged_lang_idx != s_ui.orig_lang_idx);
+}
+
+bool has_pending_restart(void)
+{
+    return is_fullscreen_dirty() || is_res_dirty() || is_lang_dirty();
+}
+
+bool is_row_restart_only(RowId row)
+{
+    return row == RowId::DisplayMode
+        || row == RowId::WindowedResolution
+        || row == RowId::Language;
+}
+
+bool is_row_dirty(RowId row)
+{
+    switch (row) {
+    case RowId::DisplayMode:
+        return is_fullscreen_dirty();
+    case RowId::WindowedResolution:
+        return is_res_dirty();
+    case RowId::Language:
+        return is_lang_dirty();
+    default:
+        return false;
+    }
+}
+
+bool is_row_disabled(RowId row)
+{
+    if (s_ui.in_pause && is_row_restart_only(row))
+        return true;
+    if (row == RowId::WindowedResolution && s_ui.staged_fullscreen)
+        return true;
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Tab & row metadata (every user-facing string goes through LOC_own)
+// ---------------------------------------------------------------------------
+
+const char* tab_label(SettingsTab tab)
+{
+    switch (tab) {
+    case SettingsTab::Video:
+        return LOC_own("Video");
+    case SettingsTab::Graphics:
+        return LOC_own("Graphics");
+    case SettingsTab::Controls:
+        return LOC_own("Controls");
+    case SettingsTab::Audio:
+        return LOC_own("Audio");
+    case SettingsTab::Game:
+        return LOC_own("Game");
+    case SettingsTab::Count:
+        break;
+    }
+    return "";
+}
+
+const char* row_label(RowId row)
+{
+    switch (row) {
+    case RowId::DisplayMode:
+        return LOC_own("Display Mode");
+    case RowId::WindowedResolution:
+        return LOC_own("Windowed Resolution");
+    case RowId::RenderScale:
+        return LOC_own("Render Scale");
+    case RowId::FieldOfView:
+        return LOC_own("Field of View");
+    case RowId::UltrawideUnlock:
+        return LOC_own("Aspect Ratio Limit");
+    case RowId::FpsLimit:
+        return LOC_own("FPS Limit");
+    case RowId::Vsync:
+        return LOC_own("VSync");
+    case RowId::Antialiasing:
+        return LOC_own("Antialiasing (FXAA)");
+    case RowId::CrtEffect:
+        return LOC_own("CRT Effect");
+
+    case RowId::DetailShadows:
+        return LOC_own("Shadows");
+    case RowId::DetailMoonReflection:
+        return LOC_own("Moon Reflection");
+    case RowId::DetailPeopleReflection:
+        return LOC_own("People Reflection");
+    case RowId::DetailPuddles:
+        return LOC_own("Puddles");
+    case RowId::DetailRain:
+        return LOC_own("Rain");
+    case RowId::DetailMist:
+        return LOC_own("Mist");
+    case RowId::DetailStars:
+        return LOC_own("Stars");
+    case RowId::DetailSkyline:
+        return LOC_own("Skyline");
+    case RowId::DetailDirt:
+        return LOC_own("Dirt & Debris");
+    case RowId::DetailCrinkles:
+        return LOC_own("Wall Crinkles");
+    case RowId::DetailFilter:
+        return LOC_own("Texture Filtering");
+
+    case RowId::MouseSensitivity:
+        return LOC_own("Mouse Sensitivity");
+    case RowId::MouseInvertY:
+        return LOC_own("Mouse Invert Y");
+    case RowId::GamepadSensitivity:
+        return LOC_own("Gamepad Sensitivity");
+    case RowId::GamepadInvertY:
+        return LOC_own("Gamepad Invert Y");
+    case RowId::GamepadStickDeadzone:
+        return LOC_own("Gamepad Stick Deadzone");
+    case RowId::GamepadMenuDeadzone:
+        return LOC_own("Gamepad Menu Deadzone");
+
+    case RowId::AudioSfx:
+        return LOC_own("SFX Volume");
+    case RowId::AudioAmbient:
+        return LOC_own("Ambient Volume");
+    case RowId::AudioMusic:
+        return LOC_own("Music Volume");
+
+    case RowId::ScannerTracking:
+        return LOC_own("Scanner Tracking");
+    case RowId::IntroMovies:
+        return LOC_own("Intro Movies");
+    case RowId::Language:
+        return LOC_own("Language");
+    }
+    return "";
+}
+
+const char* row_hint(RowId row)
+{
+    if (s_ui.in_pause && is_row_restart_only(row))
+        return LOC_own("Available in Main Menu only (requires restart).");
+
+    if (row == RowId::WindowedResolution && s_ui.staged_fullscreen)
+        return LOC_own("Switch Display Mode to Windowed to select resolution.");
+
+    switch (row) {
+    case RowId::DisplayMode:
+        return LOC_own("Borderless fullscreen or windowed mode. Applies on restart.");
+    case RowId::WindowedResolution:
+        return LOC_own("Window size used in Windowed mode. Applies on restart.");
+    case RowId::RenderScale:
+        return LOC_own("Internal 3D resolution scale (25%-100%). Applies live.");
+    case RowId::FieldOfView:
+        return LOC_own("Camera field of view multiplier (0.75x-1.40x, default 1.00x). Applies live.");
+    case RowId::UltrawideUnlock:
+        return LOC_own("Remove the 18:9 ultrawide aspect cap for wider monitors. Applies live.");
+    case RowId::FpsLimit:
+        return LOC_own("Frame rate cap (30-300 or Unlimited). Applies immediately.");
+    case RowId::Vsync:
+        return LOC_own("Synchronize frame presentation with display refresh rate.");
+    case RowId::Antialiasing:
+        return LOC_own("Post-process FXAA edge smoothing on the 3D scene.");
+    case RowId::CrtEffect:
+        return LOC_own("Retro CRT scanline and curvature post-processing filter.");
+
+    case RowId::DetailShadows:
+        return LOC_own("Dynamic shadows under characters and objects.");
+    case RowId::DetailMoonReflection:
+        return LOC_own("Moonlight reflection rendered on water surfaces.");
+    case RowId::DetailPeopleReflection:
+        return LOC_own("Character reflections rendered in puddles and water.");
+    case RowId::DetailPuddles:
+        return LOC_own("Reflective rain puddles on city streets.");
+    case RowId::DetailRain:
+        return LOC_own("Falling rain weather particles.");
+    case RowId::DetailMist:
+        return LOC_own("Atmospheric street mist and fog effects.");
+    case RowId::DetailStars:
+        return LOC_own("Night sky starfield.");
+    case RowId::DetailSkyline:
+        return LOC_own("Distant city skyline backdrop.");
+    case RowId::DetailDirt:
+        return LOC_own("Blowing leaves, papers, and street debris.");
+    case RowId::DetailCrinkles:
+        return LOC_own("3D geometric relief detail on building facades.");
+    case RowId::DetailFilter:
+        return LOC_own("Bilinear texture smoothing or sharp Nearest pixel filtering.");
+
+    case RowId::MouseSensitivity:
+        return LOC_own("Mouse camera orbit speed (0%-100%). Applies live.");
+    case RowId::MouseInvertY:
+        return LOC_own("Invert vertical mouse camera pitch.");
+    case RowId::GamepadSensitivity:
+        return LOC_own("Right-stick camera orbit speed (0%-100%). Applies live.");
+    case RowId::GamepadInvertY:
+        return LOC_own("Invert vertical right-stick camera pitch.");
+    case RowId::GamepadStickDeadzone:
+        return LOC_own("Gameplay analog stick deadzone (0%-50%). Increase to reduce drift.");
+    case RowId::GamepadMenuDeadzone:
+        return LOC_own("Menu navigation stick deadzone (10%-50%). Applies live.");
+
+    case RowId::AudioSfx:
+        return LOC_own("Sound effects volume (0%-100%). Updates live.");
+    case RowId::AudioAmbient:
+        return LOC_own("City ambience and weather volume (0%-100%). Updates live.");
+    case RowId::AudioMusic:
+        return LOC_own("Background music volume (0%-100%). Updates live.");
+
+    case RowId::ScannerTracking:
+        return LOC_own("Orient the HUD radar relative to the Camera or Character.");
+    case RowId::IntroMovies:
+        return LOC_own("Play intro and campaign movies automatically.");
+    case RowId::Language:
+        return LOC_own("Select language mod. Applies on restart.");
+    }
+    return "";
+}
+
+bool row_slider_fraction(RowId row, float* out_frac)
+{
+    if (!out_frac)
+        return false;
+
+    float fx = 0.0f, amb = 0.0f, mus = 0.0f;
+    switch (row) {
+    case RowId::RenderScale:
+        *out_frac = (SETTINGS_get_render_scale() - SETTINGS_RENDER_SCALE_MIN)
+            / (SETTINGS_RENDER_SCALE_MAX - SETTINGS_RENDER_SCALE_MIN);
+        return true;
+    case RowId::FieldOfView:
+        *out_frac = (SETTINGS_get_fov_scale() - SETTINGS_FOV_MIN)
+            / (SETTINGS_FOV_MAX - SETTINGS_FOV_MIN);
+        return true;
+    case RowId::MouseSensitivity:
+        *out_frac = (SETTINGS_get_mouse_sensitivity() - SETTINGS_SENS_MIN)
+            / (SETTINGS_SENS_MAX - SETTINGS_SENS_MIN);
+        return true;
+    case RowId::GamepadSensitivity:
+        *out_frac = (SETTINGS_get_gamepad_sensitivity() - SETTINGS_SENS_MIN)
+            / (SETTINGS_SENS_MAX - SETTINGS_SENS_MIN);
+        return true;
+    case RowId::GamepadStickDeadzone:
+        *out_frac = (SETTINGS_get_gameplay_deadzone() - SETTINGS_GAMEPLAY_DZ_MIN)
+            / (SETTINGS_GAMEPLAY_DZ_MAX - SETTINGS_GAMEPLAY_DZ_MIN);
+        return true;
+    case RowId::GamepadMenuDeadzone:
+        *out_frac = (SETTINGS_get_menu_deadzone() - SETTINGS_MENU_DZ_MIN)
+            / (SETTINGS_MENU_DZ_MAX - SETTINGS_MENU_DZ_MIN);
+        return true;
+    case RowId::AudioSfx:
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        *out_frac = fx;
+        return true;
+    case RowId::AudioAmbient:
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        *out_frac = amb;
+        return true;
+    case RowId::AudioMusic:
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        *out_frac = mus;
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool row_is_boolean_toggle(RowId row)
+{
+    switch (row) {
+    case RowId::DisplayMode:
+    case RowId::UltrawideUnlock:
+    case RowId::Vsync:
+    case RowId::Antialiasing:
+    case RowId::CrtEffect:
+    case RowId::DetailShadows:
+    case RowId::DetailMoonReflection:
+    case RowId::DetailPeopleReflection:
+    case RowId::DetailPuddles:
+    case RowId::DetailRain:
+    case RowId::DetailMist:
+    case RowId::DetailStars:
+    case RowId::DetailSkyline:
+    case RowId::DetailDirt:
+    case RowId::DetailCrinkles:
+    case RowId::DetailFilter:
+    case RowId::MouseInvertY:
+    case RowId::GamepadInvertY:
+    case RowId::ScannerTracking:
+    case RowId::IntroMovies:
+        return true;
+    default:
+        return false;
+    }
+}
+
+std::string format_percent(float frac)
+{
+    const int pct = std::clamp(static_cast<int>(std::lround(frac * PERCENT_SCALE)), 0, PERCENT_ROUND_MAX);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%d%%", pct);
+    return std::string(buf);
+}
+
+std::string row_value_text(RowId row)
+{
+    const char* on_str = LOC_own("On");
+    const char* off_str = LOC_own("Off");
+    char buf[64];
+    float fx = 0.0f, amb = 0.0f, mus = 0.0f;
+
+    switch (row) {
+    case RowId::DisplayMode:
+        return s_ui.staged_fullscreen ? LOC_own("Fullscreen") : LOC_own("Windowed");
+    case RowId::WindowedResolution: {
+        int w = s_ui.orig_win_w;
+        int h = s_ui.orig_win_h;
+        if (!s_ui.resolutions.empty()) {
+            const int idx = std::clamp(s_ui.staged_res_idx, 0, static_cast<int>(s_ui.resolutions.size()) - 1);
+            w = s_ui.resolutions[idx].width;
+            h = s_ui.resolutions[idx].height;
+        }
+        std::snprintf(buf, sizeof(buf), "%d x %d", w, h);
+        return std::string(buf);
+    }
+    case RowId::RenderScale:
+        return format_percent(SETTINGS_get_render_scale());
+    case RowId::FieldOfView:
+        std::snprintf(buf, sizeof(buf), "%.2fx", SETTINGS_get_fov_scale());
+        return std::string(buf);
+    case RowId::UltrawideUnlock:
+        return SETTINGS_get_ultrawide_unlock() ? LOC_own("Unlocked") : LOC_own("18:9 Cap");
+    case RowId::FpsLimit: {
+        const int cap = SETTINGS_get_fps_cap();
+        if (cap == 0)
+            return LOC_own("Unlimited");
+        std::snprintf(buf, sizeof(buf), "%d %s", cap, LOC_own("FPS"));
+        return std::string(buf);
+    }
+    case RowId::Vsync:
+        return SETTINGS_get_vsync() ? on_str : off_str;
+    case RowId::Antialiasing:
+        return SETTINGS_get_antialiasing() ? on_str : off_str;
+    case RowId::CrtEffect:
+        return SETTINGS_get_crt_effect() ? on_str : off_str;
+
+    case RowId::DetailShadows:
+        return SETTINGS_get_details().shadows ? on_str : off_str;
+    case RowId::DetailMoonReflection:
+        return SETTINGS_get_details().moon_reflection ? on_str : off_str;
+    case RowId::DetailPeopleReflection:
+        return SETTINGS_get_details().people_reflection ? on_str : off_str;
+    case RowId::DetailPuddles:
+        return SETTINGS_get_details().puddles ? on_str : off_str;
+    case RowId::DetailRain:
+        return SETTINGS_get_details().rain ? on_str : off_str;
+    case RowId::DetailMist:
+        return SETTINGS_get_details().mist ? on_str : off_str;
+    case RowId::DetailStars:
+        return SETTINGS_get_details().stars ? on_str : off_str;
+    case RowId::DetailSkyline:
+        return SETTINGS_get_details().skyline ? on_str : off_str;
+    case RowId::DetailDirt:
+        return SETTINGS_get_details().dirt ? on_str : off_str;
+    case RowId::DetailCrinkles:
+        return SETTINGS_get_details().crinkles ? on_str : off_str;
+    case RowId::DetailFilter:
+        return SETTINGS_get_details().filter ? LOC_own("Bilinear") : LOC_own("Nearest");
+
+    case RowId::MouseSensitivity:
+        return format_percent(SETTINGS_get_mouse_sensitivity());
+    case RowId::MouseInvertY:
+        return SETTINGS_get_mouse_invert_y() ? on_str : off_str;
+    case RowId::GamepadSensitivity:
+        return format_percent(SETTINGS_get_gamepad_sensitivity());
+    case RowId::GamepadInvertY:
+        return SETTINGS_get_gamepad_invert_y() ? on_str : off_str;
+    case RowId::GamepadStickDeadzone:
+        return format_percent(SETTINGS_get_gameplay_deadzone());
+    case RowId::GamepadMenuDeadzone:
+        return format_percent(SETTINGS_get_menu_deadzone());
+
+    case RowId::AudioSfx:
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        return format_percent(fx);
+    case RowId::AudioAmbient:
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        return format_percent(amb);
+    case RowId::AudioMusic:
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        return format_percent(mus);
+
+    case RowId::ScannerTracking:
+        return SETTINGS_get_scanner_follows() ? LOC_own("Character") : LOC_own("Camera");
+    case RowId::IntroMovies:
+        return SETTINGS_get_play_movie() ? on_str : off_str;
+    case RowId::Language:
+        if (!s_ui.languages.empty()) {
+            const int idx = std::clamp(s_ui.staged_lang_idx, 0, static_cast<int>(s_ui.languages.size()) - 1);
+            return s_ui.languages[idx].label;
+        }
+        return "English";
+    }
+    return "";
+}
+
+// ---------------------------------------------------------------------------
+// State lifecycle & row mutations
+// ---------------------------------------------------------------------------
+
+void rebuild_tab_rows(void)
+{
+    s_ui.rows.clear();
+    switch (static_cast<SettingsTab>(s_ui.tab_idx)) {
+    case SettingsTab::Video:
+        s_ui.rows = {
+            RowId::DisplayMode,
+            RowId::WindowedResolution,
+            RowId::RenderScale,
+            RowId::FieldOfView,
+            RowId::UltrawideUnlock,
+            RowId::FpsLimit,
+            RowId::Vsync,
+            RowId::Antialiasing,
+            RowId::CrtEffect
+        };
+        break;
+    case SettingsTab::Graphics:
+        s_ui.rows = {
+            RowId::DetailShadows,
+            RowId::DetailMoonReflection,
+            RowId::DetailPeopleReflection,
+            RowId::DetailPuddles,
+            RowId::DetailRain,
+            RowId::DetailMist,
+            RowId::DetailStars,
+            RowId::DetailSkyline,
+            RowId::DetailDirt,
+            RowId::DetailCrinkles,
+            RowId::DetailFilter
+        };
+        break;
+    case SettingsTab::Controls:
+        s_ui.rows = {
+            RowId::MouseSensitivity,
+            RowId::MouseInvertY,
+            RowId::GamepadSensitivity,
+            RowId::GamepadInvertY,
+            RowId::GamepadStickDeadzone,
+            RowId::GamepadMenuDeadzone
+        };
+        break;
+    case SettingsTab::Audio:
+        s_ui.rows = {
+            RowId::AudioSfx,
+            RowId::AudioAmbient,
+            RowId::AudioMusic
+        };
+        break;
+    case SettingsTab::Game:
+        s_ui.rows = {
+            RowId::ScannerTracking,
+            RowId::IntroMovies
+        };
+        if (g_feature_flags.ext_localization_mods)
+            s_ui.rows.push_back(RowId::Language);
+        break;
+    case SettingsTab::Count:
+        break;
+    }
+
+    s_ui.selected_row = 0;
+    s_ui.scroll = 0;
+    if (!has_pending_restart())
+        s_ui.apply_bar_focused = false;
+}
+
+void clamp_scroll(void)
+{
+    const int n = static_cast<int>(s_ui.rows.size());
+    if (n <= 0) {
+        s_ui.selected_row = 0;
+        s_ui.scroll = 0;
+        return;
+    }
+    s_ui.selected_row = std::clamp(s_ui.selected_row, 0, n - 1);
+    if (s_ui.selected_row < s_ui.scroll)
+        s_ui.scroll = s_ui.selected_row;
+    if (s_ui.selected_row >= s_ui.scroll + LIST_VISIBLE_ROWS)
+        s_ui.scroll = s_ui.selected_row - LIST_VISIBLE_ROWS + 1;
+    const int max_scroll = std::max(0, n - LIST_VISIBLE_ROWS);
+    s_ui.scroll = std::clamp(s_ui.scroll, 0, max_scroll);
+}
+
+void open_settings(bool in_pause)
+{
+    s_ui.in_pause = in_pause;
+    s_ui.tab_idx = static_cast<int>(SettingsTab::Video);
+    s_ui.tab_bar_focused = false;
+    s_ui.apply_bar_focused = false;
+    s_ui.modal_open = false;
+    s_ui.modal_selection = MODAL_OPTION_APPLY;
+
+    // Load original display settings for staging.
+    s_ui.orig_fullscreen = SETTINGS_get_fullscreen();
+    s_ui.staged_fullscreen = s_ui.orig_fullscreen;
+    SETTINGS_get_windowed_resolution(&s_ui.orig_win_w, &s_ui.orig_win_h);
+    s_ui.resolutions = SETTINGS_build_resolution_list(s_ui.orig_win_w, s_ui.orig_win_h);
+    s_ui.orig_res_idx = 0;
+    for (int i = 0; i < static_cast<int>(s_ui.resolutions.size()); ++i) {
+        if (s_ui.resolutions[i].width == s_ui.orig_win_w
+            && s_ui.resolutions[i].height == s_ui.orig_win_h) {
+            s_ui.orig_res_idx = i;
+            break;
+        }
+    }
+    s_ui.staged_res_idx = s_ui.orig_res_idx;
+
+    // Load available language choices when localization mods are enabled.
+    s_ui.languages.clear();
+    // English is always listed under its own name so it stays readable in any mod.
+    s_ui.languages.push_back({ "", "English" });
+    s_ui.orig_lang_idx = 0;
+    if (g_feature_flags.ext_localization_mods) {
+        const int mods = LOC_mod_count();
+        const char* active = LOC_active_mod();
+        for (int i = 0; i < mods; ++i) {
+            const char* folder = LOC_mod_name(i);
+            s_ui.languages.push_back({ folder ? folder : "", safe_mod_label(i) });
+            if (active && active[0] && folder && same_ascii_ci(folder, active))
+                s_ui.orig_lang_idx = i + 1;
+        }
+    }
+    s_ui.staged_lang_idx = s_ui.orig_lang_idx;
+
+    rebuild_tab_rows();
+}
+
+void switch_tab(int delta)
+{
+    constexpr int num_tabs = static_cast<int>(SettingsTab::Count);
+    s_ui.tab_idx = (s_ui.tab_idx + delta + num_tabs) % num_tabs;
+    rebuild_tab_rows();
+    MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+}
+
+// Adjusts the given setting in direction `dir` (-1 or +1). Returns true if the
+// value actually changed.
+bool adjust_row_value(RowId row, int dir)
+{
+    if (dir == 0 || is_row_disabled(row))
+        return false;
+
+    float fx = 0.0f, amb = 0.0f, mus = 0.0f;
+    switch (row) {
+    case RowId::DisplayMode:
+        s_ui.staged_fullscreen = !s_ui.staged_fullscreen;
+        if (!has_pending_restart())
+            s_ui.apply_bar_focused = false;
+        return true;
+
+    case RowId::WindowedResolution: {
+        const int count = static_cast<int>(s_ui.resolutions.size());
+        if (count <= 1)
+            return false;
+        const int next = std::clamp(s_ui.staged_res_idx + dir, 0, count - 1);
+        if (next == s_ui.staged_res_idx)
+            return false;
+        s_ui.staged_res_idx = next;
+        if (!has_pending_restart())
+            s_ui.apply_bar_focused = false;
+        return true;
+    }
+
+    case RowId::RenderScale: {
+        const float cur = SETTINGS_get_render_scale();
+        const float next = SETTINGS_step_float(cur, dir,
+            SETTINGS_RENDER_SCALE_STEP, SETTINGS_RENDER_SCALE_MIN, SETTINGS_RENDER_SCALE_MAX);
+        if (next == cur)
+            return false;
+        SETTINGS_set_render_scale(next);
+        return true;
+    }
+
+    case RowId::FieldOfView: {
+        const float cur = SETTINGS_get_fov_scale();
+        const float next = SETTINGS_step_float(cur, dir,
+            SETTINGS_FOV_STEP, SETTINGS_FOV_MIN, SETTINGS_FOV_MAX);
+        if (next == cur)
+            return false;
+        SETTINGS_set_fov_scale(next);
+        return true;
+    }
+
+    case RowId::UltrawideUnlock:
+        SETTINGS_set_ultrawide_unlock(!SETTINGS_get_ultrawide_unlock());
+        return true;
+
+    case RowId::FpsLimit: {
+        const int cur = SETTINGS_get_fps_cap();
+        const int next = SETTINGS_step_fps_cap(cur, dir);
+        if (next == cur)
+            return false;
+        SETTINGS_set_fps_cap(next);
+        return true;
+    }
+
+    case RowId::Vsync:
+        SETTINGS_set_vsync(!SETTINGS_get_vsync());
+        return true;
+
+    case RowId::Antialiasing:
+        SETTINGS_set_antialiasing(!SETTINGS_get_antialiasing());
+        return true;
+
+    case RowId::CrtEffect:
+        SETTINGS_set_crt_effect(!SETTINGS_get_crt_effect());
+        return true;
+
+    case RowId::DetailShadows: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.shadows = !d.shadows;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailMoonReflection: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.moon_reflection = !d.moon_reflection;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailPeopleReflection: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.people_reflection = !d.people_reflection;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailPuddles: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.puddles = !d.puddles;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailRain: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.rain = !d.rain;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailMist: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.mist = !d.mist;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailStars: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.stars = !d.stars;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailSkyline: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.skyline = !d.skyline;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailDirt: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.dirt = !d.dirt;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailCrinkles: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.crinkles = !d.crinkles;
+        SETTINGS_set_details(d);
+        return true;
+    }
+    case RowId::DetailFilter: {
+        SettingsDetails d = SETTINGS_get_details();
+        d.filter = !d.filter;
+        SETTINGS_set_details(d);
+        return true;
+    }
+
+    case RowId::MouseSensitivity: {
+        const float cur = SETTINGS_get_mouse_sensitivity();
+        const float next = SETTINGS_step_float(cur, dir,
+            SETTINGS_SENS_STEP, SETTINGS_SENS_MIN, SETTINGS_SENS_MAX);
+        if (next == cur)
+            return false;
+        SETTINGS_set_mouse_sensitivity(next);
+        return true;
+    }
+    case RowId::MouseInvertY:
+        SETTINGS_set_mouse_invert_y(!SETTINGS_get_mouse_invert_y());
+        return true;
+
+    case RowId::GamepadSensitivity: {
+        const float cur = SETTINGS_get_gamepad_sensitivity();
+        const float next = SETTINGS_step_float(cur, dir,
+            SETTINGS_SENS_STEP, SETTINGS_SENS_MIN, SETTINGS_SENS_MAX);
+        if (next == cur)
+            return false;
+        SETTINGS_set_gamepad_sensitivity(next);
+        return true;
+    }
+    case RowId::GamepadInvertY:
+        SETTINGS_set_gamepad_invert_y(!SETTINGS_get_gamepad_invert_y());
+        return true;
+
+    case RowId::GamepadStickDeadzone: {
+        const float cur = SETTINGS_get_gameplay_deadzone();
+        const float next = SETTINGS_step_float(cur, dir,
+            SETTINGS_GAMEPLAY_DZ_STEP, SETTINGS_GAMEPLAY_DZ_MIN, SETTINGS_GAMEPLAY_DZ_MAX);
+        if (next == cur)
+            return false;
+        SETTINGS_set_gameplay_deadzone(next);
+        return true;
+    }
+    case RowId::GamepadMenuDeadzone: {
+        const float cur = SETTINGS_get_menu_deadzone();
+        const float next = SETTINGS_step_float(cur, dir,
+            SETTINGS_MENU_DZ_STEP, SETTINGS_MENU_DZ_MIN, SETTINGS_MENU_DZ_MAX);
+        if (next == cur)
+            return false;
+        SETTINGS_set_menu_deadzone(next);
+        return true;
+    }
+
+    case RowId::AudioSfx: {
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        const float next = SETTINGS_step_float(fx, dir,
+            SETTINGS_VOL_STEP, SETTINGS_VOL_MIN, SETTINGS_VOL_MAX);
+        if (next == fx)
+            return false;
+        SETTINGS_set_audio_volumes(next, amb, mus);
+        return true;
+    }
+    case RowId::AudioAmbient: {
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        const float next = SETTINGS_step_float(amb, dir,
+            SETTINGS_VOL_STEP, SETTINGS_VOL_MIN, SETTINGS_VOL_MAX);
+        if (next == amb)
+            return false;
+        SETTINGS_set_audio_volumes(fx, next, mus);
+        return true;
+    }
+    case RowId::AudioMusic: {
+        SETTINGS_get_audio_volumes(&fx, &amb, &mus);
+        const float next = SETTINGS_step_float(mus, dir,
+            SETTINGS_VOL_STEP, SETTINGS_VOL_MIN, SETTINGS_VOL_MAX);
+        if (next == mus)
+            return false;
+        SETTINGS_set_audio_volumes(fx, amb, next);
+        return true;
+    }
+
+    case RowId::ScannerTracking:
+        SETTINGS_set_scanner_follows(!SETTINGS_get_scanner_follows());
+        return true;
+
+    case RowId::IntroMovies:
+        SETTINGS_set_play_movie(!SETTINGS_get_play_movie());
+        return true;
+
+    case RowId::Language: {
+        const int count = static_cast<int>(s_ui.languages.size());
+        if (count <= 1)
+            return false;
+        s_ui.staged_lang_idx = (s_ui.staged_lang_idx + dir + count) % count;
+        if (!has_pending_restart())
+            s_ui.apply_bar_focused = false;
+        return true;
+    }
+    }
+    return false;
+}
+
+void play_row_change_sound(RowId row)
+{
+    if (row == RowId::AudioSfx) {
+        MFX_play_stereo(1, S_TRAFFIC_CONE, MFX_REPLACE);
+    } else {
+        MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+    }
+}
+
+void commit_staged_and_restart(UBYTE* out_res)
+{
+    const bool fs_dirty = is_fullscreen_dirty();
+    const bool res_dirty = is_res_dirty();
+    const bool lang_dirty = is_lang_dirty();
+
+    if (fs_dirty || res_dirty) {
+        int win_w = s_ui.orig_win_w;
+        int win_h = s_ui.orig_win_h;
+        if (!s_ui.resolutions.empty()) {
+            const int idx = std::clamp(s_ui.staged_res_idx, 0, static_cast<int>(s_ui.resolutions.size()) - 1);
+            win_w = s_ui.resolutions[idx].width;
+            win_h = s_ui.resolutions[idx].height;
+        }
+        SETTINGS_save_display_restart_settings(
+            s_ui.staged_fullscreen, fs_dirty, win_w, win_h, res_dirty);
+    }
+
+    if (lang_dirty && !s_ui.languages.empty()) {
+        const int idx = std::clamp(s_ui.staged_lang_idx, 0, static_cast<int>(s_ui.languages.size()) - 1);
+        SETTINGS_save_language_setting(s_ui.languages[idx].folder.c_str());
+    }
+
+    MFX_play_stereo(0, S_MENU_CLICK_END, MFX_REPLACE);
+    FRONTEND_stop_xition();
+    SETTINGS_request_restart();
+    if (out_res)
+        *out_res = static_cast<UBYTE>(FE_NO_REALLY_QUIT);
+}
+
+void exit_frontend_settings(void)
+{
+    if (fade_mode != FE_FADE_OUT_BACK)
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+    menu_mode_queued = menu_state.stackpos ? FE_BACK : FE_MAINMENU;
+    fade_mode = FE_FADE_OUT_BACK;
+    FRONTEND_kibble_flurry();
+}
+
+// Shared navigation & editing handler used by both Frontend and Pause.
+// `out_res` is non-null only in Frontend mode (for Apply & Restart).
+void handle_common_nav(bool nav_up, bool nav_dn, bool nav_lt, bool nav_rt,
+    bool tab_prev, bool tab_next,
+    bool page_up, bool page_dn, bool home_key, bool end_key,
+    bool confirm, UBYTE* out_res)
+{
+    // Direct tab switching anytime (Q/E or LB/RB).
+    if (tab_prev && !tab_next) {
+        switch_tab(-1);
+        return;
+    }
+    if (tab_next && !tab_prev) {
+        switch_tab(+1);
+        return;
+    }
+
+    const int n = static_cast<int>(s_ui.rows.size());
+    const bool pending = has_pending_restart();
+    if (!pending)
+        s_ui.apply_bar_focused = false;
+
+    // Tab bar focus: Left/Right switches tabs, Down/Confirm enters list, Up wraps to bottom.
+    if (s_ui.tab_bar_focused) {
+        if (nav_lt) {
+            switch_tab(-1);
+            return;
+        }
+        if (nav_rt) {
+            switch_tab(+1);
+            return;
+        }
+        if (nav_dn || confirm || home_key || page_up) {
+            if (n > 0) {
+                s_ui.tab_bar_focused = false;
+                s_ui.selected_row = 0;
+                clamp_scroll();
+                MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+            }
+            return;
+        }
+        if (nav_up || end_key || page_dn) {
+            s_ui.tab_bar_focused = false;
+            if (pending && nav_up) {
+                s_ui.apply_bar_focused = true;
+            } else if (n > 0) {
+                s_ui.selected_row = n - 1;
+                clamp_scroll();
+            }
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+            return;
+        }
+        return;
+    }
+
+    // Apply & Restart bar focus (Main Menu only when pending changes exist).
+    if (s_ui.apply_bar_focused) {
+        if (confirm && !s_ui.in_pause) {
+            commit_staged_and_restart(out_res);
+            return;
+        }
+        if (nav_up) {
+            s_ui.apply_bar_focused = false;
+            if (n > 0) {
+                s_ui.selected_row = n - 1;
+                clamp_scroll();
+            } else {
+                s_ui.tab_bar_focused = true;
+            }
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+            return;
+        }
+        if (nav_dn) {
+            s_ui.apply_bar_focused = false;
+            s_ui.tab_bar_focused = true;
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+            return;
+        }
+        return;
+    }
+
+    if (n <= 0)
+        return;
+
+    // Vertical list navigation.
+    if (home_key) {
+        if (s_ui.selected_row != 0) {
+            s_ui.selected_row = 0;
+            clamp_scroll();
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        }
+        return;
+    }
+    if (end_key) {
+        if (s_ui.selected_row != n - 1) {
+            s_ui.selected_row = n - 1;
+            clamp_scroll();
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        }
+        return;
+    }
+    if (page_up) {
+        const int next = std::max(0, s_ui.selected_row - LIST_VISIBLE_ROWS);
+        if (next != s_ui.selected_row) {
+            s_ui.selected_row = next;
+            clamp_scroll();
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        }
+        return;
+    }
+    if (page_dn) {
+        const int next = std::min(n - 1, s_ui.selected_row + LIST_VISIBLE_ROWS);
+        if (next != s_ui.selected_row) {
+            s_ui.selected_row = next;
+            clamp_scroll();
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        }
+        return;
+    }
+    if (nav_up) {
+        if (s_ui.selected_row > 0) {
+            s_ui.selected_row--;
+            clamp_scroll();
+        } else {
+            s_ui.tab_bar_focused = true;
+        }
+        MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        return;
+    }
+    if (nav_dn) {
+        if (s_ui.selected_row + 1 < n) {
+            s_ui.selected_row++;
+            clamp_scroll();
+        } else if (pending) {
+            s_ui.apply_bar_focused = true;
+        } else {
+            s_ui.tab_bar_focused = true;
+        }
+        MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        return;
+    }
+
+    // Horizontal value adjustment on the focused row.
+    const RowId cur_row = s_ui.rows[s_ui.selected_row];
+    if (nav_lt) {
+        if (adjust_row_value(cur_row, -1))
+            play_row_change_sound(cur_row);
+        return;
+    }
+    if (nav_rt) {
+        if (adjust_row_value(cur_row, +1))
+            play_row_change_sound(cur_row);
+        return;
+    }
+
+    // Confirm on a focused row:
+    // - On a dirty restart-required row in Main Menu -> open Apply & Restart modal.
+    // - On an enabled boolean toggle -> toggle its value.
+    if (confirm) {
+        if (!s_ui.in_pause && is_row_dirty(cur_row)) {
+            s_ui.modal_open = true;
+            s_ui.modal_selection = MODAL_OPTION_APPLY;
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+            return;
+        }
+        if (!is_row_disabled(cur_row) && row_is_boolean_toggle(cur_row)) {
+            if (adjust_row_value(cur_row, +1))
+                play_row_change_sound(cur_row);
+            return;
+        }
+        if (!s_ui.in_pause && is_row_restart_only(cur_row) && has_pending_restart()) {
+            s_ui.modal_open = true;
+            s_ui.modal_selection = MODAL_OPTION_APPLY;
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+            return;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Shared renderer (640x480 virtual space via PANEL_draw_quad + FONT2D)
+// ---------------------------------------------------------------------------
+
+void render_settings_shared(float alpha_factor, bool in_pause)
+{
+    PolyPage::UIModeScope _ui_scope(ui_coords::UIAnchor::CENTER_CENTER);
+
+    const SWORD text_fade = static_cast<SWORD>(std::clamp(
+        static_cast<int>((1.0f - alpha_factor) * MAX_BYTE_F), 0, MAX_BYTE_I));
+    const ULONG bg_panel = in_pause ? BG_PANEL_PAUSE : BG_PANEL_FE;
+    const ULONG bg_detail = in_pause ? BG_DETAIL_PAUSE : BG_DETAIL_FE;
+
+    const int n = static_cast<int>(s_ui.rows.size());
+    const int num_tabs = static_cast<int>(SettingsTab::Count);
+    const bool pending = has_pending_restart();
+    if (!pending)
+        s_ui.apply_bar_focused = false;
+    clamp_scroll();
+
+    // ---- Pass 1: Translucent panels, tab pill, row highlight, slider bars --
+    PANEL_draw_quad(BOX_X1, TABS_Y1, BOX_X2, TABS_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_panel, alpha_factor));
+    PANEL_draw_quad(BOX_X1, LIST_Y1, BOX_X2, LIST_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_panel, alpha_factor));
+    PANEL_draw_quad(BOX_X1, INFO_Y1, BOX_X2, INFO_Y2, POLY_PAGE_COLOUR_ALPHA, scale_alpha(bg_detail, alpha_factor));
+
+    // Active tab pill
+    const float tab_w = (BOX_X2 - BOX_X1 - BOX_PAD_X * 2.0f) / static_cast<float>(num_tabs);
+    const float tx1 = BOX_X1 + BOX_PAD_X + static_cast<float>(s_ui.tab_idx) * tab_w;
+    const float tx2 = tx1 + tab_w - TAB_GAP_X;
+    PANEL_draw_quad(tx1, TABS_Y1 + TAB_INSET_Y, tx2, TABS_Y2 - TAB_INSET_Y,
+        POLY_PAGE_COLOUR_ALPHA,
+        scale_alpha(s_ui.tab_bar_focused ? BG_TAB_FOCUS : BG_TAB_SEL, alpha_factor));
+
+    if (s_ui.tab_bar_focused) {
+        const ULONG bcol = scale_alpha(BG_TAB_BORDER, alpha_factor);
+        PANEL_draw_quad(tx1, TABS_Y1 + TAB_INSET_Y, tx2, TABS_Y1 + TAB_INSET_Y + BORDER_THICKNESS, POLY_PAGE_COLOUR_ALPHA, bcol);
+        PANEL_draw_quad(tx1, TABS_Y2 - TAB_INSET_Y - BORDER_THICKNESS, tx2, TABS_Y2 - TAB_INSET_Y, POLY_PAGE_COLOUR_ALPHA, bcol);
+    }
+
+    // Selected row highlight + inline slider tracks/fills
+    const int visible = std::min(n - s_ui.scroll, LIST_VISIBLE_ROWS);
+    for (int r = 0; r < visible; ++r) {
+        const int list_idx = s_ui.scroll + r;
+        const RowId row = s_ui.rows[list_idx];
+        const bool is_sel = !s_ui.tab_bar_focused && !s_ui.apply_bar_focused && (list_idx == s_ui.selected_row);
+        const bool disabled = is_row_disabled(row);
+        const float ry = LIST_ROW_Y0 + static_cast<float>(r) * LIST_ROW_PITCH;
+
+        if (is_sel) {
+            PANEL_draw_quad(BOX_X1 + BOX_PAD_X, ry, BOX_X2 - BOX_PAD_X, ry + LIST_ROW_H,
+                POLY_PAGE_COLOUR_ALPHA,
+                scale_alpha(disabled ? BG_ROW_SEL_DISABLED : BG_ROW_SEL, alpha_factor));
+        }
+
+        float slider_frac = 0.0f;
+        if (row_slider_fraction(row, &slider_frac)) {
+            const float sy = ry + SLIDER_Y_OFFSET;
+            PANEL_draw_quad(SLIDER_X1, sy, SLIDER_X1 + SLIDER_W, sy + SLIDER_H,
+                POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_SLIDER_TRACK, alpha_factor));
+            const float clamped_frac = std::clamp(slider_frac, 0.0f, 1.0f);
+            if (clamped_frac > 0.0f) {
+                PANEL_draw_quad(SLIDER_X1, sy, SLIDER_X1 + SLIDER_W * clamped_frac, sy + SLIDER_H,
+                    POLY_PAGE_COLOUR_ALPHA,
+                    scale_alpha(is_sel ? BG_SLIDER_FILL_SEL : BG_SLIDER_FILL, alpha_factor));
+            }
+        }
+    }
+
+    // Pending-restart banner & Apply & Restart button pill (Main Menu only)
+    if (pending) {
+        PANEL_draw_quad(BOX_X1 + BOX_PAD_X, PENDING_BAR_Y1, BOX_X2 - BOX_PAD_X, PENDING_BAR_Y2,
+            POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_PENDING_BAR, alpha_factor));
+        PANEL_draw_quad(APPLY_BTN_X1, PENDING_BAR_Y1 + 1.0f, APPLY_BTN_X2, PENDING_BAR_Y2 - 1.0f,
+            POLY_PAGE_COLOUR_ALPHA,
+            scale_alpha(s_ui.apply_bar_focused ? BG_APPLY_BTN_FOCUS : BG_APPLY_BTN, alpha_factor));
+    }
+
+    // Flush Pass 1 panels before drawing text & scroll arrows on top.
+    POLY_frame_draw(UC_FALSE, UC_FALSE);
+    POLY_frame_init(UC_FALSE, UC_FALSE);
+
+    // ---- Pass 2: Header (Pause), tab labels, rows, hints, footer -----------
+    if (in_pause) {
+        MENUFONT_AltScope _alt_font;
+        MENUFONT_fadein_draw(VIRTUAL_CENTRE_X, PAUSE_TITLE_Y, MAX_BYTE_I, LOC_own_menu("SETTINGS"));
+    }
+
+    // Tab labels
+    for (int t = 0; t < num_tabs; ++t) {
+        const SLONG cx = static_cast<SLONG>(BOX_X1 + BOX_PAD_X + (static_cast<float>(t) + 0.5f) * tab_w);
+        const bool is_cur = (t == s_ui.tab_idx);
+        const ULONG col = is_cur ? (s_ui.tab_bar_focused ? COL_GOLD : COL_WHITE) : COL_DIM;
+        std::string lbl = tab_label(static_cast<SettingsTab>(t));
+        if (is_cur && s_ui.tab_bar_focused)
+            lbl = "< " + lbl + " >";
+        draw_shadow_centred(lbl.c_str(), cx, static_cast<SLONG>(TABS_Y1) + TAB_TEXT_Y_OFFSET, col, text_fade);
+    }
+
+    // Settings rows
+    for (int r = 0; r < visible; ++r) {
+        const int list_idx = s_ui.scroll + r;
+        const RowId row = s_ui.rows[list_idx];
+        const bool is_sel = !s_ui.tab_bar_focused && !s_ui.apply_bar_focused && (list_idx == s_ui.selected_row);
+        const bool disabled = is_row_disabled(row);
+        const bool dirty = is_row_dirty(row);
+        const SLONG text_y = static_cast<SLONG>(LIST_ROW_Y0 + static_cast<float>(r) * LIST_ROW_PITCH) + ROW_TEXT_Y_OFFSET;
+
+        const ULONG label_col = disabled
+            ? COL_MUTED
+            : (dirty ? COL_GOLD : (is_sel ? COL_WHITE : COL_NORMAL));
+        const std::string lbl_fit = truncate_to_px(row_label(row), ROW_LABEL_MAX_PX);
+        draw_shadow_text(lbl_fit.c_str(), ROW_LABEL_X, text_y, label_col, text_fade);
+
+        std::string val_str = row_value_text(row);
+        if (is_sel && !disabled)
+            val_str = "< " + val_str + " >";
+
+        const ULONG val_col = disabled
+            ? COL_MUTED
+            : (dirty ? COL_GOLD : (is_sel ? COL_ACCENT : COL_WHITE));
+        draw_shadow_right(val_str.c_str(), ROW_VALUE_RIGHT_X, text_y, val_col, text_fade);
+
+        if (dirty) {
+            const SLONG val_w = measure_text_px(val_str);
+            draw_shadow_right(LOC_own("[Restart]"),
+                ROW_VALUE_RIGHT_X - val_w - ROW_RESTART_TAG_GAP_PX, text_y, COL_GOLD, text_fade);
+        }
+    }
+
+    // Scroll indicator triangles
+    if (s_ui.scroll > 0) {
+        DRAW2D_Tri(VIRTUAL_CENTRE_X, SCROLL_UP_TIP_Y,
+            VIRTUAL_CENTRE_X + SCROLL_TRI_HALF_W, SCROLL_UP_BASE_Y,
+            VIRTUAL_CENTRE_X - SCROLL_TRI_HALF_W, SCROLL_UP_BASE_Y, COL_GOLD, 0);
+    }
+    if (s_ui.scroll + LIST_VISIBLE_ROWS < n) {
+        DRAW2D_Tri(VIRTUAL_CENTRE_X, SCROLL_DN_TIP_Y,
+            VIRTUAL_CENTRE_X + SCROLL_TRI_HALF_W, SCROLL_DN_BASE_Y,
+            VIRTUAL_CENTRE_X - SCROLL_TRI_HALF_W, SCROLL_DN_BASE_Y, COL_GOLD, 0);
+    }
+
+    // Info / hint strip
+    const char* active_hint = "";
+    if (s_ui.tab_bar_focused) {
+        active_hint = LOC_own("Use Left/Right or Q/E (LB/RB) to switch category tabs.");
+    } else if (s_ui.apply_bar_focused) {
+        active_hint = LOC_own("Press Enter to save display/language changes and restart.");
+    } else if (n > 0) {
+        active_hint = row_hint(s_ui.rows[s_ui.selected_row]);
+    }
+
+    if (pending) {
+        const std::string pending_msg = truncate_to_px(
+            LOC_own("Restart required for highlighted changes"), PENDING_MSG_MAX_PX);
+        draw_shadow_text(pending_msg.c_str(), INFO_TEXT_X, PENDING_TEXT_Y, COL_GOLD, text_fade);
+
+        const std::string apply_lbl = truncate_to_px(
+            LOC_own("Apply & Restart"), APPLY_BTN_TEXT_MAX_PX);
+        draw_shadow_centred(apply_lbl.c_str(),
+            APPLY_BTN_CENTRE_X, PENDING_TEXT_Y,
+            s_ui.apply_bar_focused ? COL_WHITE : COL_GOLD, text_fade);
+
+        const std::string one_line = truncate_to_px(active_hint, INFO_WRAP_W);
+        draw_shadow_text(one_line.c_str(), INFO_TEXT_X, PENDING_HINT_Y, COL_DIM, text_fade);
+    } else {
+        const std::vector<std::string> lines = wrap_text_lines(active_hint, INFO_WRAP_W, 2);
+        for (size_t li = 0; li < lines.size(); ++li) {
+            draw_shadow_text(lines[li].c_str(), INFO_TEXT_X,
+                INFO_LINE0_Y + static_cast<SLONG>(li) * INFO_LINE_PITCH, COL_DIM, text_fade);
+        }
+    }
+
+    // Footer legend
+    const char* footer_text = pending
+        ? LOC_own("UP/DOWN: SELECT  LEFT/RIGHT: CHANGE  Q/E: TABS  ESC: APPLY/DISCARD")
+        : LOC_own("UP/DOWN: SELECT  LEFT/RIGHT: CHANGE  Q/E: TABS  ESC: BACK");
+    draw_shadow_centred(footer_text, VIRTUAL_CENTRE_X, FOOTER_Y, COL_FOOTER, text_fade);
+
+    // ---- Pass 3 (optional): Apply & Restart vs Discard & Back modal --------
+    if (s_ui.modal_open && !in_pause) {
+        POLY_frame_draw(UC_FALSE, UC_FALSE);
+        POLY_frame_init(UC_FALSE, UC_FALSE);
+
+        // Pass 3a: Dim overlay, modal dialog box, gold border, selected button fill
+        PANEL_draw_quad(0.0f, 0.0f, VIRTUAL_SCREEN_W, VIRTUAL_SCREEN_H,
+            POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_MODAL_DIM, alpha_factor));
+        PANEL_draw_quad(MODAL_X1, MODAL_Y1, MODAL_X2, MODAL_Y2,
+            POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_MODAL_BOX, alpha_factor));
+
+        const ULONG bcol = scale_alpha(BG_MODAL_BORDER, alpha_factor);
+        PANEL_draw_quad(MODAL_X1, MODAL_Y1, MODAL_X2, MODAL_Y1 + BORDER_THICKNESS, POLY_PAGE_COLOUR_ALPHA, bcol);
+        PANEL_draw_quad(MODAL_X1, MODAL_Y2 - BORDER_THICKNESS, MODAL_X2, MODAL_Y2, POLY_PAGE_COLOUR_ALPHA, bcol);
+        PANEL_draw_quad(MODAL_X1, MODAL_Y1, MODAL_X1 + BORDER_THICKNESS, MODAL_Y2, POLY_PAGE_COLOUR_ALPHA, bcol);
+        PANEL_draw_quad(MODAL_X2 - BORDER_THICKNESS, MODAL_Y1, MODAL_X2, MODAL_Y2, POLY_PAGE_COLOUR_ALPHA, bcol);
+
+        const float sel_y = MODAL_BTN0_Y1 + static_cast<float>(s_ui.modal_selection) * MODAL_BTN_PITCH;
+        PANEL_draw_quad(MODAL_BTN_X1, sel_y, MODAL_BTN_X2, sel_y + MODAL_BTN_H,
+            POLY_PAGE_COLOUR_ALPHA, scale_alpha(BG_ROW_SEL, alpha_factor));
+
+        POLY_frame_draw(UC_FALSE, UC_FALSE);
+        POLY_frame_init(UC_FALSE, UC_FALSE);
+
+        // Pass 3b: Modal text
+        draw_shadow_centred(LOC_own("RESTART REQUIRED"), VIRTUAL_CENTRE_X, MODAL_TITLE_Y, COL_GOLD, text_fade);
+
+        const std::vector<std::string> msg_lines = wrap_text_lines(
+            LOC_own("Apply display or language changes and restart the game?"), MODAL_MSG_WRAP_W, 2);
+        for (size_t li = 0; li < msg_lines.size(); ++li) {
+            draw_shadow_centred(msg_lines[li].c_str(), VIRTUAL_CENTRE_X,
+                MODAL_MSG_Y + static_cast<SLONG>(li) * INFO_LINE_PITCH, COL_WHITE, text_fade);
+        }
+
+        const char* opt0 = LOC_own("Apply & Restart");
+        const char* opt1 = LOC_own("Discard & Back");
+        const std::string opt0_str = (s_ui.modal_selection == MODAL_OPTION_APPLY)
+            ? (std::string("> ") + opt0 + " <")
+            : std::string(opt0);
+        const std::string opt1_str = (s_ui.modal_selection == MODAL_OPTION_DISCARD)
+            ? (std::string("> ") + opt1 + " <")
+            : std::string(opt1);
+
+        draw_shadow_centred(opt0_str.c_str(), VIRTUAL_CENTRE_X,
+            static_cast<SLONG>(MODAL_BTN0_Y1) + MODAL_BTN_TEXT_Y_OFFSET,
+            (s_ui.modal_selection == MODAL_OPTION_APPLY) ? COL_GOLD : COL_DIM, text_fade);
+        draw_shadow_centred(opt1_str.c_str(), VIRTUAL_CENTRE_X,
+            static_cast<SLONG>(MODAL_BTN0_Y1 + MODAL_BTN_PITCH) + MODAL_BTN_TEXT_Y_OFFSET,
+            (s_ui.modal_selection == MODAL_OPTION_DISCARD) ? COL_GOLD : COL_DIM, text_fade);
+    }
+
+    // Flush everything rendered under our UIModeScope before the scope pops,
+    // leaving a clean open frame for the caller's trailing POLY_frame_draw().
+    POLY_frame_draw(UC_FALSE, UC_FALSE);
+    POLY_frame_init(UC_FALSE, UC_FALSE);
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Main Menu (Frontend) hooks
+// ---------------------------------------------------------------------------
+
+bool SETTINGS_frontend_intercept_config(SBYTE* out_mode)
+{
+    if (!g_feature_flags.ext_settings_menu || !out_mode)
+        return false;
+    if (*out_mode != FE_CONFIG)
+        return false;
+    *out_mode = FE_SETTINGS;
+    return true;
+}
+
+void SETTINGS_frontend_on_mode(SBYTE mode, bool bDoTransition)
+{
+    if (!g_feature_flags.ext_settings_menu || mode != FE_SETTINGS)
+        return;
+    if (bDoTransition)
+        FRONTEND_init_xition();
+    menu_state.title = LOC_own_menu("SETTINGS");
+    open_settings(/*in_pause=*/false);
+}
+
+void SETTINGS_frontend_display_overlay(void)
+{
+    if (!g_feature_flags.ext_settings_menu || menu_state.mode != FE_SETTINGS)
+        return;
+    const float alpha = std::clamp(static_cast<float>(fade_state) / FE_FADE_MAX, 0.0f, 1.0f);
+    render_settings_shared(alpha, /*in_pause=*/false);
+}
+
+bool SETTINGS_frontend_handle_input(SLONG input, UBYTE any_button, UBYTE* out_res)
+{
+    if (!g_feature_flags.ext_settings_menu || menu_state.mode != FE_SETTINGS)
+        return false;
+
+    if (out_res)
+        *out_res = 0;
+
+    // Ignore input while transitioning out of FE_SETTINGS.
+    if ((fade_mode & FE_FADE_OUT_MASK) == FE_FADE_OUT_STATE)
+        return true;
+
+    const bool nav_up = (input & INPUT_MASK_FORWARDS) != 0;
+    const bool nav_dn = (input & INPUT_MASK_BACKWARDS) != 0;
+    const bool nav_lt = (input & INPUT_MASK_LEFT) != 0;
+    const bool nav_rt = (input & INPUT_MASK_RIGHT) != 0;
+    const bool cancel = input_key_just_pressed(ACT_MENU_CANCEL_KKEY)
+        || ((input & INPUT_MASK_CANCEL) != 0);
+    const bool confirm = input_key_just_pressed(ACT_MENU_CONFIRM_1_KKEY)
+        || input_key_just_pressed(ACT_MENU_CONFIRM_2_KKEY)
+        || input_key_just_pressed(ACT_MENU_CONFIRM_3_KKEY)
+        || (any_button != 0);
+
+    // Confirmation modal owns all input while open.
+    if (s_ui.modal_open) {
+        if (cancel) {
+            s_ui.modal_open = false;
+            MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+            return true;
+        }
+        if (nav_up || nav_dn || nav_lt || nav_rt) {
+            s_ui.modal_selection = (s_ui.modal_selection == MODAL_OPTION_APPLY)
+                ? MODAL_OPTION_DISCARD
+                : MODAL_OPTION_APPLY;
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+            return true;
+        }
+        if (confirm) {
+            if (s_ui.modal_selection == MODAL_OPTION_APPLY) {
+                commit_staged_and_restart(out_res);
+            } else {
+                // Discard & Back: leave staged fields unwritten in config.
+                s_ui.modal_open = false;
+                exit_frontend_settings();
+            }
+            return true;
+        }
+        return true;
+    }
+
+    if (cancel) {
+        if (has_pending_restart()) {
+            s_ui.modal_open = true;
+            s_ui.modal_selection = MODAL_OPTION_APPLY;
+            MFX_play_stereo(1, S_MENU_CLICK_START, MFX_REPLACE);
+        } else {
+            exit_frontend_settings();
+        }
+        return true;
+    }
+
+    const bool tab_prev = (!ControlFlag && input_key_just_pressed(KKEY_Q))
+        || input_btn_just_pressed(GBTN_L1);
+    const bool tab_next = (!ControlFlag && input_key_just_pressed(KKEY_E))
+        || input_btn_just_pressed(GBTN_R1);
+
+    handle_common_nav(
+        nav_up, nav_dn, nav_lt, nav_rt,
+        tab_prev, tab_next,
+        input_key_just_pressed(ACT_MENU_FORM_PAGE_UP_KKEY),
+        input_key_just_pressed(ACT_MENU_FORM_PAGE_DOWN_KKEY),
+        input_key_just_pressed(ACT_MENU_PAGE_FIRST_KKEY),
+        input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY),
+        confirm, out_res);
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Pause Menu hooks (wired into gamemenu.cpp in Task 3)
+// ---------------------------------------------------------------------------
+
+void SETTINGS_pause_menu_hook(UBYTE* row)
+{
+    if (!g_feature_flags.ext_settings_menu || !row)
+        return;
+
+    // Avoid duplicating if already present.
+    for (int i = 1; i < PAUSE_MENU_WORD_CAP; ++i) {
+        if (row[i] == SETTINGS_PAUSE_WORD_SENTINEL)
+            return;
+    }
+
+    // Append into first free slot in word[1..PAUSE_MENU_WORD_CAP-1].
+    for (int i = 1; i < PAUSE_MENU_WORD_CAP; ++i) {
+        if (row[i] == 0) {
+            row[i] = SETTINGS_PAUSE_WORD_SENTINEL;
+            return;
+        }
+    }
+}
+
+void SETTINGS_pause_open(void)
+{
+    if (!g_feature_flags.ext_settings_menu)
+        return;
+    open_settings(/*in_pause=*/true);
+}
+
+bool SETTINGS_pause_handle_cancel(void)
+{
+    if (!g_feature_flags.ext_settings_menu)
+        return false;
+    if (s_ui.modal_open) {
+        s_ui.modal_open = false;
+        MFX_play_stereo(1, S_MENU_CLICK_END, MFX_REPLACE);
+        return true;
+    }
+    return false;
+}
+
+bool SETTINGS_pause_process(void)
+{
+    if (!g_feature_flags.ext_settings_menu)
+        return false;
+
+    static InputAutoRepeat ar_up;
+    static InputAutoRepeat ar_down;
+    static InputAutoRepeat ar_left;
+    static InputAutoRepeat ar_right;
+
+    const bool kb_up = input_key_held(ACT_MENU_NAV_UP_KKEY) || input_key_held(ACT_MENU_NAV_UP_ALT_KKEY);
+    const bool kb_dn = input_key_held(ACT_MENU_NAV_DOWN_KKEY) || input_key_held(ACT_MENU_NAV_DOWN_ALT_KKEY);
+    const bool kb_lt = input_key_held(ACT_MENU_NAV_LEFT_KKEY) || input_key_held(ACT_MENU_NAV_LEFT_ALT_KKEY);
+    const bool kb_rt = input_key_held(ACT_MENU_NAV_RIGHT_KKEY) || input_key_held(ACT_MENU_NAV_RIGHT_ALT_KKEY);
+
+    bool st_up = input_stick_held(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_UP_GDIR);
+    bool st_dn = input_stick_held(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_DOWN_GDIR);
+    bool st_lt = input_stick_held(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_LEFT_GDIR);
+    bool st_rt = input_stick_held(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_RIGHT_GDIR);
+
+    const bool dp_up = input_btn_held(ACT_MENU_NAV_UP_GBTN);
+    const bool dp_dn = input_btn_held(ACT_MENU_NAV_DOWN_GBTN);
+    const bool dp_lt = input_btn_held(ACT_MENU_NAV_LEFT_GBTN);
+    const bool dp_rt = input_btn_held(ACT_MENU_NAV_RIGHT_GBTN);
+
+    // Dominant-axis disambiguation for stick-only diagonal deflection.
+    const bool kb_any = kb_up || kb_dn || kb_lt || kb_rt;
+    const bool dp_any = dp_up || dp_dn || dp_lt || dp_rt;
+    if (!kb_any && !dp_any && input_gamepad_connected()) {
+        const bool st_y = st_up || st_dn;
+        const bool st_x = st_lt || st_rt;
+        if (st_y && st_x) {
+            const int32_t lx_raw = input_stick_x_axis_raw(ACT_MENU_NAV_GAXIS);
+            const int32_t ly_raw = input_stick_y_axis_raw(ACT_MENU_NAV_GAXIS);
+            const int32_t dx = (lx_raw > STICK_AXIS_CENTER) ? (lx_raw - STICK_AXIS_CENTER) : (STICK_AXIS_CENTER - lx_raw);
+            const int32_t dy = (ly_raw > STICK_AXIS_CENTER) ? (ly_raw - STICK_AXIS_CENTER) : (STICK_AXIS_CENTER - ly_raw);
+            if (dy >= dx) {
+                st_lt = false;
+                st_rt = false;
+            } else {
+                st_up = false;
+                st_dn = false;
+            }
+        }
+    }
+
+    const bool up_held = kb_up || st_up || dp_up;
+    const bool dn_held = kb_dn || st_dn || dp_dn;
+    const bool lt_held = kb_lt || st_lt || dp_lt;
+    const bool rt_held = kb_rt || st_rt || dp_rt;
+
+    const bool up_jp = input_key_just_pressed(ACT_MENU_NAV_UP_KKEY)
+        || input_key_just_pressed(ACT_MENU_NAV_UP_ALT_KKEY)
+        || input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_UP_GDIR)
+        || input_btn_just_pressed(ACT_MENU_NAV_UP_GBTN);
+    const bool dn_jp = input_key_just_pressed(ACT_MENU_NAV_DOWN_KKEY)
+        || input_key_just_pressed(ACT_MENU_NAV_DOWN_ALT_KKEY)
+        || input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_DOWN_GDIR)
+        || input_btn_just_pressed(ACT_MENU_NAV_DOWN_GBTN);
+    const bool lt_jp = input_key_just_pressed(ACT_MENU_NAV_LEFT_KKEY)
+        || input_key_just_pressed(ACT_MENU_NAV_LEFT_ALT_KKEY)
+        || input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_LEFT_GDIR)
+        || input_btn_just_pressed(ACT_MENU_NAV_LEFT_GBTN);
+    const bool rt_jp = input_key_just_pressed(ACT_MENU_NAV_RIGHT_KKEY)
+        || input_key_just_pressed(ACT_MENU_NAV_RIGHT_ALT_KKEY)
+        || input_stick_just_pressed(ACT_MENU_NAV_GAXIS, ACT_MENU_NAV_RIGHT_GDIR)
+        || input_btn_just_pressed(ACT_MENU_NAV_RIGHT_GBTN);
+
+    bool nav_up = ar_up.tick_combined(up_jp, up_held);
+    bool nav_dn = ar_down.tick_combined(dn_jp, dn_held);
+    if (up_held && dn_held) {
+        nav_up = false;
+        nav_dn = false;
+    }
+
+    bool nav_lt = ar_left.tick_combined(lt_jp, lt_held);
+    bool nav_rt = ar_right.tick_combined(rt_jp, rt_held);
+    if (lt_held && rt_held) {
+        nav_lt = false;
+        nav_rt = false;
+    }
+
+    const bool tab_prev = (!ControlFlag && input_key_just_pressed(KKEY_Q))
+        || input_btn_just_pressed(GBTN_L1);
+    const bool tab_next = (!ControlFlag && input_key_just_pressed(KKEY_E))
+        || input_btn_just_pressed(GBTN_R1);
+
+    const bool confirm = input_key_just_pressed(ACT_MENU_CONFIRM_1_KKEY)
+        || input_key_just_pressed(ACT_MENU_CONFIRM_2_KKEY)
+        || input_key_just_pressed(ACT_MENU_CONFIRM_3_KKEY)
+        || input_btn_just_pressed(ACT_MENU_CONFIRM_GBTN);
+
+    handle_common_nav(
+        nav_up, nav_dn, nav_lt, nav_rt,
+        tab_prev, tab_next,
+        input_key_just_pressed(ACT_MENU_FORM_PAGE_UP_KKEY),
+        input_key_just_pressed(ACT_MENU_FORM_PAGE_DOWN_KKEY),
+        input_key_just_pressed(ACT_MENU_PAGE_FIRST_KKEY),
+        input_key_just_pressed(ACT_MENU_PAGE_LAST_KKEY),
+        confirm, /*out_res=*/nullptr);
+    return true;
+}
+
+void SETTINGS_pause_draw(void)
+{
+    if (!g_feature_flags.ext_settings_menu)
+        return;
+    render_settings_shared(1.0f, /*in_pause=*/true);
+}
