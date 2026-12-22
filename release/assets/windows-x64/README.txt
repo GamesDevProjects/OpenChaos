@@ -11,6 +11,14 @@ GamesDevProjects fork & community:
 - Boosty:  https://boosty.to/gamesdev
 
 Key features:
+- Unified in-game Settings menu (accessible from both Main Menu > Options and
+  Pause Menu > Settings) with 5 tabs (Video, Graphics, Controls, Audio, Game):
+  live Field of View (0.75x-1.40x), optional Ultrawide aspect unlock (removes
+  18:9 cap), FPS limit (30-300 or Unlimited), Render Scale, VSync, FXAA, CRT
+  effect, 11 Graphics detail toggles, Mouse/Gamepad sensitivity, Y-invert and
+  stick deadzones, live Audio volumes (SFX, Ambient, Music), plus staged
+  Apply & Restart in the Main Menu for Display Mode, Windowed Resolution, and
+  Language. Config file: %APPDATA%\OpenChaos\OpenChaos.config.json
 - Native in-game Achievements system (39 curated gameplay and campaign secret
   achievements with custom Field Manual / PS Magazine icons, unlock chime,
   bottom-right unlock toast, Main Menu and Pause Menu browser with Current
@@ -24,7 +32,8 @@ Key features:
   quicksaves
 - In-mission quick save and load (pause menu, separate slots per level/pack)
 - Localization mod support (unpack mods into localizations/, select under
-  Options > Language and confirm Apply and restart; no translation is included)
+  Options > Game > Language and confirm Apply & Restart; no translation is
+  included)
 - Restored broken/cut-off campaign cutscenes and dialogue chains (police1
   witness argument and Deeks opener, police2 rooftop ending and park lines,
   police4 basketball argument and fight, factory1 intro and fleeing cop,
