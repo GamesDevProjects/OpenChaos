@@ -1396,12 +1396,45 @@ ULONG do_an_action(Thing* p_thing, ULONG input)
         }
     }
 
-    // OpenChaos: the old sprint (moving → PERSON_MODE_SPRINT) and stealth-crouch
-    // (idle/gun → set_person_croutch) fallbacks used to live here, so the single
-    // ACTION button did all three. They were split onto their own buttons and now
-    // live in the central input dispatch (see INPUT_MASK_SPRINT / INPUT_MASK_-
-    // STEALTH). do_an_action is now purely the interaction multitool: if none of
-    // the interactions above matched, it does nothing.
+    // Classic 1999 unified ACTION fallback: when none of the interact checks
+    // above matched, holding ACTION while running starts a sprint and holding
+    // ACTION while idle or armed crouches (exact 1999 a8ea442a behavior).
+    if (KEYBINDS_is_classic_kbm_active()) {
+        constexpr SLONG CLASSIC_SPRINT_MIN_STAMINA = 3;
+        if (p_thing->State == STATE_IDLE || p_thing->State == STATE_MOVEING) {
+            if (p_thing->State == STATE_IDLE || p_thing->State == STATE_GUN) {
+                switch (p_thing->SubState) {
+                case 0:
+                    set_person_croutch(p_thing);
+                    return 0; // held action: do not mark InputDone
+                case SUB_STATE_IDLE_CROUTCH:
+                case SUB_STATE_IDLE_CROUTCHING:
+                    return 0;
+                }
+            }
+
+            if (p_thing->State == STATE_MOVEING) {
+                switch (p_thing->SubState) {
+                case SUB_STATE_RUNNING:
+                    if ((p_thing->Genus.Person->Stamina > CLASSIC_SPRINT_MIN_STAMINA)
+                        && (p_thing->Genus.Person->PersonType != PERSON_ROPER)) {
+                        p_thing->Genus.Person->Mode = PERSON_MODE_SPRINT;
+                        return 0;
+                    }
+                    break;
+                case SUB_STATE_WALKING:
+                    p_thing->Genus.Person->Mode = PERSON_MODE_RUN;
+                    break;
+                }
+            }
+        } else if (p_thing->State == STATE_GUN) {
+            set_person_croutch(p_thing);
+            return 0;
+        }
+    }
+
+    // OpenChaos: in Modern KBM / Gamepad, sprint and stealth-crouch live on
+    // their own buttons in apply_button_input() (INPUT_MASK_SPRINT / STEALTH).
     return (0); // INPUT_MASK_ACTION);
 }
 
@@ -1469,16 +1502,18 @@ SLONG get_camera_angle(void)
 // char-rel translation in the keyboard scheme work.
 static bool input_is_char_rel_forward(Thing* p_person, ULONG input)
 {
-    const SLONG raw_dx = input_virtual_axis(input, ACT_FOOT_MOVE_X_VAXIS);
-    const SLONG raw_dy = input_virtual_axis(input, ACT_FOOT_MOVE_Y_VAXIS);
-    if ((raw_dx != 0 || raw_dy != 0) && p_person->Draw.Tweened) {
-        SLONG dx_p, dy_p;
-        stick_camera_to_char_frame(raw_dx, raw_dy,
-            get_camera_angle(),
-            p_person->Draw.Tweened->Angle,
-            &dx_p, &dy_p);
-        constexpr SLONG kPackedThreshold = 16;
-        return dy_p < -kPackedThreshold;
+    if (analogue && p_person->Draw.Tweened) {
+        const SLONG raw_dx = input_virtual_axis(input, ACT_FOOT_MOVE_X_VAXIS);
+        const SLONG raw_dy = input_virtual_axis(input, ACT_FOOT_MOVE_Y_VAXIS);
+        if (raw_dx != 0 || raw_dy != 0) {
+            SLONG dx_p, dy_p;
+            stick_camera_to_char_frame(raw_dx, raw_dy,
+                get_camera_angle(),
+                p_person->Draw.Tweened->Angle,
+                &dx_p, &dy_p);
+            constexpr SLONG kPackedThreshold = 16;
+            return dy_p < -kPackedThreshold;
+        }
     }
     return (input & INPUT_MASK_FORWARDS) != 0;
 }
@@ -2844,7 +2879,7 @@ ULONG apply_button_input(Thing* p_player, Thing* p_person, ULONG input)
     // Gated on stick being past the deadzone so keyboard input still flows
     // through unchanged (when stick is centred, dx_c/dy_c are ~0 and the
     // dominance check would mis-classify centred-stick as side-ish).
-    if (p_person->State == STATE_DANGLING && input_gamepad_connected()) {
+    if (p_person->State == STATE_DANGLING && !KEYBINDS_is_classic_kbm_active() && input_gamepad_connected()) {
         const SLONG axis_x = input_stick_x_axis_raw(ACT_FOOT_MOVE_GAXIS);
         const SLONG axis_y = input_stick_y_axis_raw(ACT_FOOT_MOVE_GAXIS);
         const SLONG dx_c = axis_x - 32768;
@@ -2890,43 +2925,60 @@ ULONG apply_button_input(Thing* p_player, Thing* p_person, ULONG input)
     // Min stamina (Stamina units) to START a sprint — original threshold.
     constexpr SLONG PERSON_SPRINT_MIN_STAMINA = 3;
 
-    // USE — interaction multitool (Square / F). The old sprint and crouch
-    // fallbacks that used to live at the tail of do_an_action are split out onto
-    // their own buttons below, so do_an_action is now pure "interact".
-    if (input & INPUT_MASK_ACTION) {
-        processed |= do_an_action(p_person, input);
-        input &= ~processed;
-    }
-
-    // SPRINT (Circle / Shift) — hold while running to sprint; release drops back
-    // to a normal run.
-    if (input & INPUT_MASK_SPRINT) {
-        if (p_person->State == STATE_MOVEING) {
-            if (p_person->SubState == SUB_STATE_RUNNING) {
-                if (p_person->Genus.Person->Stamina > PERSON_SPRINT_MIN_STAMINA
-                    && p_person->Genus.Person->PersonType != PERSON_ROPER)
-                    p_person->Genus.Person->Mode = PERSON_MODE_SPRINT;
-            } else if (p_person->SubState == SUB_STATE_WALKING) {
+    if (KEYBINDS_is_classic_kbm_active()) {
+        // Classic 1999 unified ACTION (interact / sprint / crouch):
+        // do_an_action() tries interact first, then falls back to sprint while
+        // running or crouch while idle/armed. Releasing ACTION drops sprint
+        // and stands up from crouch (exact 1999 a8ea442a behavior).
+        if (input & INPUT_MASK_ACTION) {
+            processed |= do_an_action(p_person, input);
+            input &= ~processed;
+        } else {
+            if (p_person->Genus.Person->Mode == PERSON_MODE_SPRINT)
                 p_person->Genus.Person->Mode = PERSON_MODE_RUN;
+            if (p_person->SubState == SUB_STATE_IDLE_CROUTCHING) {
+                set_person_idle_uncroutch(p_person);
             }
         }
     } else {
-        if (p_person->Genus.Person->Mode == PERSON_MODE_SPRINT)
-            p_person->Genus.Person->Mode = PERSON_MODE_RUN;
-    }
+        // USE — interaction multitool (Square / F). The old sprint and crouch
+        // fallbacks that used to live at the tail of do_an_action are split out onto
+        // their own buttons below, so do_an_action is now pure "interact".
+        if (input & INPUT_MASK_ACTION) {
+            processed |= do_an_action(p_person, input);
+            input &= ~processed;
+        }
 
-    // STEALTH (Triangle / C) — hold to crouch (stealth pose); release to stand.
-    // Pure crouch: arrest stays on the USE button (do_an_action), so crouching
-    // next to a suspect no longer arrests them.
-    if (input & INPUT_MASK_STEALTH) {
-        if (p_person->State == STATE_IDLE && p_person->SubState == 0)
-            set_person_croutch(p_person);
-        else if (p_person->State == STATE_GUN)
-            set_person_croutch(p_person);
-    } else {
-        if (p_person->SubState == SUB_STATE_IDLE_CROUTCHING) {
-            MSG_add("no stealth so stand up");
-            set_person_idle_uncroutch(p_person);
+        // SPRINT (Circle / Shift) — hold while running to sprint; release drops back
+        // to a normal run.
+        if (input & INPUT_MASK_SPRINT) {
+            if (p_person->State == STATE_MOVEING) {
+                if (p_person->SubState == SUB_STATE_RUNNING) {
+                    if (p_person->Genus.Person->Stamina > PERSON_SPRINT_MIN_STAMINA
+                        && p_person->Genus.Person->PersonType != PERSON_ROPER)
+                        p_person->Genus.Person->Mode = PERSON_MODE_SPRINT;
+                } else if (p_person->SubState == SUB_STATE_WALKING) {
+                    p_person->Genus.Person->Mode = PERSON_MODE_RUN;
+                }
+            }
+        } else {
+            if (p_person->Genus.Person->Mode == PERSON_MODE_SPRINT)
+                p_person->Genus.Person->Mode = PERSON_MODE_RUN;
+        }
+
+        // STEALTH (Triangle / C) — hold to crouch (stealth pose); release to stand.
+        // Pure crouch: arrest stays on the USE button (do_an_action), so crouching
+        // next to a suspect no longer arrests them.
+        if (input & INPUT_MASK_STEALTH) {
+            if (p_person->State == STATE_IDLE && p_person->SubState == 0)
+                set_person_croutch(p_person);
+            else if (p_person->State == STATE_GUN)
+                set_person_croutch(p_person);
+        } else {
+            if (p_person->SubState == SUB_STATE_IDLE_CROUTCHING) {
+                MSG_add("no stealth so stand up");
+                set_person_idle_uncroutch(p_person);
+            }
         }
     }
 
@@ -2944,6 +2996,20 @@ ULONG apply_button_input(Thing* p_player, Thing* p_person, ULONG input)
         SLONG new_action;
 
         new_action = find_best_action_from_tree(p_person->Genus.Person->Action, input, &input_used);
+
+        // Classic 1999: restore the authentic a8ea442a takeoff grace window
+        // (action_standing_jump listed FLIP_LEFT/RIGHT ahead of FIGHT_KICK
+        // while FrameIndex < 3) so pressing Jump a frame or two before
+        // Left/Right still side-rolls.
+        constexpr SLONG CLASSIC_TAKEOFF_FLIP_MAX_FRAME = 3;
+        if (KEYBINDS_is_classic_kbm_active()
+            && p_person->Genus.Person->Action == ACTION_STANDING_JUMP
+            && p_person->Draw.Tweened->FrameIndex < CLASSIC_TAKEOFF_FLIP_MAX_FRAME) {
+            if (input & INPUT_MASK_LEFT)
+                new_action = ACTION_FLIP_LEFT;
+            else if (input & INPUT_MASK_RIGHT)
+                new_action = ACTION_FLIP_RIGHT;
+        }
 
         // OpenChaos: char-relative stand-up override. While sitting,
         // the player's stand-up intent is "stick in the direction the
@@ -3132,12 +3198,14 @@ ULONG apply_button_input(Thing* p_player, Thing* p_person, ULONG input)
                         // (Arctan(0,0) is undefined) — there the legacy
                         // non-analog rotation in player_turn_left_right
                         // path handles facing.
-                        const SLONG dx = input_virtual_axis(input, ACT_FOOT_MOVE_X_VAXIS);
-                        const SLONG dz = input_virtual_axis(input, ACT_FOOT_MOVE_Y_VAXIS);
-                        if (dx != 0 || dz != 0) {
-                            SLONG target_angle = Arctan(-dx, dz) + get_camera_angle();
-                            target_angle = (target_angle + 2048) & 2047;
-                            p_person->Draw.Tweened->Angle = target_angle;
+                        if (analogue) {
+                            const SLONG dx = input_virtual_axis(input, ACT_FOOT_MOVE_X_VAXIS);
+                            const SLONG dz = input_virtual_axis(input, ACT_FOOT_MOVE_Y_VAXIS);
+                            if (dx != 0 || dz != 0) {
+                                SLONG target_angle = Arctan(-dx, dz) + get_camera_angle();
+                                target_angle = (target_angle + 2048) & 2047;
+                                p_person->Draw.Tweened->Angle = target_angle;
+                            }
                         }
                         set_person_standing_jump_forwards(p_person);
                     } else if (analogue && (input & (INPUT_MASK_LEFT | INPUT_MASK_RIGHT | INPUT_MASK_BACKWARDS))) {
@@ -3206,7 +3274,7 @@ ULONG apply_button_input(Thing* p_player, Thing* p_person, ULONG input)
                     // Window-gated (counter expires after a few ticks), so a
                     // deliberate "running steady + camera flip + jump" keeps
                     // its existing behaviour (no snap, jump in current facing).
-                    if (g_player_run_entry_ticks > 0) {
+                    if (analogue && g_player_run_entry_ticks > 0) {
                         const SLONG dx = input_virtual_axis(input, ACT_FOOT_MOVE_X_VAXIS);
                         const SLONG dz = input_virtual_axis(input, ACT_FOOT_MOVE_Y_VAXIS);
                         if (dx != 0 || dz != 0) {
@@ -3432,8 +3500,11 @@ ULONG apply_button_input_fight(Thing* p_player, Thing* p_person, ULONG input)
         && !oc_combat_busy(p_person->SubState)) {
         ULONG pin = pl->Input;
         const SLONG STICK_DEADZONE = 8; // ANALOGUE_MIN_VELOCITY
-        SLONG sy = input_virtual_axis(pin, ACT_FOOT_MOVE_Y_VAXIS); // forward/back intent (<0 = fwd)
-        bool fwd = (pin & INPUT_MASK_FORWARDS) || (sy < -STICK_DEADZONE);
+        bool fwd = (pin & INPUT_MASK_FORWARDS) != 0;
+        if (analogue) {
+            const SLONG sy = input_virtual_axis(pin, ACT_FOOT_MOVE_Y_VAXIS); // forward/back intent (<0 = fwd)
+            fwd = fwd || (sy < -STICK_DEADZONE);
+        }
         if (fwd && find_best_grapple(p_person)) {
             pl->DoneSomething = UC_TRUE;
             return (INPUT_MASK_PUNCH);
@@ -3478,7 +3549,7 @@ ULONG apply_button_input_fight(Thing* p_player, Thing* p_person, ULONG input)
             roll_flip = g_l2_roll_flip_dir;
             g_l2_roll_request = 0;
             do_roll = true;
-        } else if (pl->Pressed & INPUT_MASK_JUMP) {
+        } else if (analogue && (pl->Pressed & INPUT_MASK_JUMP)) {
             const SLONG sx = input_virtual_axis(input, ACT_FOOT_MOVE_X_VAXIS);
             const SLONG sy = input_virtual_axis(input, ACT_FOOT_MOVE_Y_VAXIS);
             do_roll = compute_l2_roll_dir(p_person, sx, sy, &roll_target, &roll_flip);
@@ -3751,7 +3822,8 @@ ULONG apply_button_input_fight(Thing* p_player, Thing* p_person, ULONG input)
                 // resumes unchanged. Same busy-gate as the Circle target
                 // switch above: mid-grapple/throw/arrest we leave the
                 // locked target alone so the committed action plays out.
-                if (!(p_person->Genus.Person->Flags & FLAG_PERSON_NON_INT_M)
+                if (!KEYBINDS_is_classic_kbm_active()
+                    && !(p_person->Genus.Person->Flags & FLAG_PERSON_NON_INT_M)
                     && !oc_combat_busy(p_person->SubState)) {
                     player_pick_attack_target_by_camera(p_person, 1 /*snap_body*/);
                 }
@@ -3807,7 +3879,8 @@ ULONG apply_button_input_fight(Thing* p_player, Thing* p_person, ULONG input)
                 // intentionally skip this -- those are an explicit
                 // off-camera input and should not be hijacked back
                 // toward whatever the camera is on.
-                if (!(p_person->Genus.Person->Flags & FLAG_PERSON_NON_INT_M)
+                if (!KEYBINDS_is_classic_kbm_active()
+                    && !(p_person->Genus.Person->Flags & FLAG_PERSON_NON_INT_M)
                     && !oc_combat_busy(p_person->SubState)) {
                     player_pick_attack_target_by_camera(p_person, 1 /*snap_body*/);
                 }
@@ -3836,7 +3909,8 @@ ULONG apply_button_input_fight(Thing* p_player, Thing* p_person, ULONG input)
                 // turn toward the new target. A snap here would visibly
                 // pop her mid-anim. Same busy-gate as Circle / fresh
                 // attacks: grapple/throw/arrest keep the locked target.
-                if (!(p_person->Genus.Person->Flags & FLAG_PERSON_NON_INT_M)
+                if (!KEYBINDS_is_classic_kbm_active()
+                    && !(p_person->Genus.Person->Flags & FLAG_PERSON_NON_INT_M)
                     && !oc_combat_busy(p_person->SubState)) {
                     player_pick_attack_target_by_camera(p_person, 0 /*no snap*/);
                 }
@@ -3851,7 +3925,8 @@ ULONG apply_button_input_fight(Thing* p_player, Thing* p_person, ULONG input)
             if (!(p_person->Genus.Person->Flags & FLAG_PERSON_REQUEST_KICK)) {
                 // OpenChaos: same camera-cone re-target for queued kicks.
                 // See the note in the matching punch branch above.
-                if (!(p_person->Genus.Person->Flags & FLAG_PERSON_NON_INT_M)
+                if (!KEYBINDS_is_classic_kbm_active()
+                    && !(p_person->Genus.Person->Flags & FLAG_PERSON_NON_INT_M)
                     && !oc_combat_busy(p_person->SubState)) {
                     player_pick_attack_target_by_camera(p_person, 0 /*no snap*/);
                 }
@@ -4420,185 +4495,233 @@ ULONG get_hardware_input(UWORD type)
     // When gamepad is connected, disable analog mode if keyboard provides input
     // (analog mode is re-enabled next frame if gamepad has stick input).
 
-    if ((type & INPUT_TYPE_KEY) && input_gameplay_enabled()) {
-
-        // Movement / action buttons: level reads through input_key_held
-        // (continuous "while held" semantic — these drive INPUT_MASK_* bits
-        // that downstream consumers sample as level state per physics tick).
-        //
-        // The whole block is gated by input_gameplay_enabled() — when the
-        // F1 debug modifier is held (or any other "suppress gameplay"
-        // condition fires in the future), keyboard input is dropped so a
-        // debug-key press doesn't ALSO drive the character.
-
-        // WASD analog-stick emulation. Each held key contributes a unit
-        // signed component (W=-Y, S=+Y, A=-X, D=+X). When two perpendicular
-        // keys are held (e.g. W+D), the deflection vector is clamped to the
-        // unit circle — same magnitude as a real stick at 45° (≈0.7071 per
-        // axis, not 1.0+1.0 = √2). Result is packed into bits 18-31 of the
-        // input mask using the same encoding as the gamepad stick path
-        // (lines ~3778-3779 in this file), so downstream consumers
-        // (process_analogue_movement, etc.) see WASD identically to a stick.
-        //
-        // Runs AFTER the gamepad stick branch above, so if both gamepad
-        // stick and WASD are active, WASD takes precedence (overwrites the
-        // analog bits). Pragmatic: a player using both at once isn't a
-        // realistic case to optimize for; the simpler "last writer wins"
-        // rule avoids cross-source blending edge cases.
-        const bool kb_fwd = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_FORWARD);
-        const bool kb_back = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_BACKWARD);
-        const bool kb_left = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_LEFT);
-        const bool kb_right = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_RIGHT);
-
-        if (kb_fwd || kb_back || kb_left || kb_right) {
-            // Signed direction along each axis.
-            const SLONG vx_sign = (kb_right ? 1 : 0) - (kb_left ? 1 : 0);
-            const SLONG vy_sign = (kb_back ? 1 : 0) - (kb_fwd ? 1 : 0);
-
-            // Deflection magnitude per axis:
-            //   1 axis active  → full deflection  AXIS_CENTRE = 32768
-            //   2 axes active  → diagonal — 32768 / sqrt(2) ≈ 23170 per
-            //                   axis, so the (vx, vy) magnitude stays at
-            //                   32768 just like a stick on its rim.
-            constexpr SLONG WASD_FULL_DEFLECTION_PER_AXIS = 32768;
-            constexpr SLONG WASD_DIAG_DEFLECTION_PER_AXIS = 23170;
-            const SLONG mag = (vx_sign != 0 && vy_sign != 0)
-                ? WASD_DIAG_DEFLECTION_PER_AXIS
-                : WASD_FULL_DEFLECTION_PER_AXIS;
-
-            SLONG axis_x = AXIS_CENTRE + vx_sign * mag;
-            SLONG axis_y = AXIS_CENTRE + vy_sign * mag;
-            if (axis_x < 0)
-                axis_x = 0;
-            if (axis_x > 65535)
-                axis_x = 65535;
-            if (axis_y < 0)
-                axis_y = 0;
-            if (axis_y > 65535)
-                axis_y = 65535;
-
-            // Clear any previous bits-18-31 packing from the JOY branch
-            // before writing WASD's, otherwise OR'ing in WASD on top of a
-            // partially-set gamepad packing would garble the magnitude.
+    if (type & INPUT_TYPE_KEY) {
+        if (KEYBINDS_is_classic_kbm_active()) {
+            // Classic 1999 PC controls: digital keyboard-only tank movement.
+            // Zero analog flag, bits 18..31, and Modern L1/L2 modifier machines
+            // so cumulative turning (player_turn_left_right) and digital
+            // FORWARDS|MOVE / BACKWARDS movement run with zero Modern leakage.
+            analogue = 0;
             input &= 0x0003FFFF;
-            analogue = 1;
-            input |= ((axis_x >> 9) + 0) << 18;
-            input |= ((axis_y >> 9) + 0) << 25;
+            g_backwalk_regime = BACKWALK_REGIME_NONE;
+            g_backwalk_held = false;
+            g_zoomwalk_mode = ZOOMWALK_OFF;
+            g_l2_roll_request = 0;
+            g_l2_engage_window_ticks = 0;
 
-            // Digital direction flags — same thresholds as gamepad stick path.
-            if (axis_x > (SLONG)AXIS_MAX)
-                input |= INPUT_MASK_RIGHT;
-            else if (axis_x < (SLONG)AXIS_MIN)
-                input |= INPUT_MASK_LEFT;
+            if (input_gameplay_enabled()) {
+                if (KEYBINDS_classic_held(KB_CLS_MOVE_FORWARD))
+                    input |= INPUT_MASK_FORWARDS | INPUT_MASK_MOVE;
+                if (KEYBINDS_classic_held(KB_CLS_MOVE_BACKWARD))
+                    input |= INPUT_MASK_BACKWARDS;
+                if (KEYBINDS_classic_held(KB_CLS_TURN_LEFT))
+                    input |= INPUT_MASK_LEFT;
+                if (KEYBINDS_classic_held(KB_CLS_TURN_RIGHT))
+                    input |= INPUT_MASK_RIGHT;
 
-            if (axis_y > (SLONG)AXIS_MAX) {
-                input |= INPUT_MASK_BACKWARDS;
-            } else if (axis_y < (SLONG)AXIS_MIN) {
-                input |= INPUT_MASK_FORWARDS;
-                input |= INPUT_MASK_MOVE;
+                if (KEYBINDS_classic_held(KB_CLS_PUNCH))
+                    input |= INPUT_MASK_PUNCH;
+                if (KEYBINDS_classic_held(KB_CLS_KICK))
+                    input |= INPUT_MASK_KICK;
+                if (KEYBINDS_classic_held(KB_CLS_ACTION))
+                    input |= INPUT_MASK_ACTION;
+                if (KEYBINDS_classic_held(KB_CLS_JUMP))
+                    input |= INPUT_MASK_JUMP;
+                if (KEYBINDS_classic_held(KB_CLS_INVENTORY))
+                    input |= INPUT_MASK_SELECT;
+
+                // Camera behind / left / right: honor both held state and
+                // sticky press_pending so quick taps between 20 Hz ticks are
+                // never dropped while holding continues orbiting.
+                if (KEYBINDS_classic_held(KB_CLS_CAM_BEHIND) || KEYBINDS_classic_press_pending(KB_CLS_CAM_BEHIND)) {
+                    KEYBINDS_classic_consume(KB_CLS_CAM_BEHIND);
+                    input |= INPUT_MASK_CAM_BEHIND;
+                }
+                if (KEYBINDS_classic_held(KB_CLS_CAM_LEFT) || KEYBINDS_classic_press_pending(KB_CLS_CAM_LEFT)) {
+                    KEYBINDS_classic_consume(KB_CLS_CAM_LEFT);
+                    input |= INPUT_MASK_CAM_LEFT;
+                }
+                if (KEYBINDS_classic_held(KB_CLS_CAM_RIGHT) || KEYBINDS_classic_press_pending(KB_CLS_CAM_RIGHT)) {
+                    KEYBINDS_classic_consume(KB_CLS_CAM_RIGHT);
+                    input |= INPUT_MASK_CAM_RIGHT;
+                }
+
+                // Camera view presets 1..3 (default F5/F6/F7): one-shot pulse
+                // packing INPUT_MASK_CAMERA | INPUT_MASKM_CAM1..3 (checked
+                // after CAM_LEFT/RIGHT so INPUT_MASKM_CAM_TYPE stays intact).
+                if (KEYBINDS_classic_press_pending(KB_CLS_CAM_VIEW_1)) {
+                    KEYBINDS_classic_consume(KB_CLS_CAM_VIEW_1);
+                    input |= INPUT_MASK_CAMERA;
+                    input &= ~INPUT_MASKM_CAM_TYPE;
+                    input |= INPUT_MASKM_CAM1;
+                } else if (KEYBINDS_classic_press_pending(KB_CLS_CAM_VIEW_2)) {
+                    KEYBINDS_classic_consume(KB_CLS_CAM_VIEW_2);
+                    input |= INPUT_MASK_CAMERA;
+                    input &= ~INPUT_MASKM_CAM_TYPE;
+                    input |= INPUT_MASKM_CAM2;
+                } else if (KEYBINDS_classic_press_pending(KB_CLS_CAM_VIEW_3)) {
+                    KEYBINDS_classic_consume(KB_CLS_CAM_VIEW_3);
+                    input |= INPUT_MASK_CAMERA;
+                    input &= ~INPUT_MASKM_CAM_TYPE;
+                    input |= INPUT_MASKM_CAM3;
+                }
+
+                if (input)
+                    g_dwLastInputChangeTime = dwCurrentTime;
+            }
+        } else if (input_gameplay_enabled() && KEYBINDS_get_scheme() != CONTROL_SCHEME_CLASSIC) {
+
+            // Movement / action buttons: level reads through input_key_held
+            // (continuous "while held" semantic — these drive INPUT_MASK_* bits
+            // that downstream consumers sample as level state per physics tick).
+            //
+            // The whole block is gated by input_gameplay_enabled() — when the
+            // F1 debug modifier is held (or any other "suppress gameplay"
+            // condition fires in the future), keyboard input is dropped so a
+            // debug-key press doesn't ALSO drive the character.
+
+            // WASD analog-stick emulation. Each held key contributes a unit
+            // signed component (W=-Y, S=+Y, A=-X, D=+X). When two perpendicular
+            // keys are held (e.g. W+D), the deflection vector is clamped to the
+            // unit circle — same magnitude as a real stick at 45° (≈0.7071 per
+            // axis, not 1.0+1.0 = √2). Result is packed into bits 18-31 of the
+            // input mask using the same encoding as the gamepad stick path
+            // (lines ~3778-3779 in this file), so downstream consumers
+            // (process_analogue_movement, etc.) see WASD identically to a stick.
+            //
+            // Runs AFTER the gamepad stick branch above, so if both gamepad
+            // stick and WASD are active, WASD takes precedence (overwrites the
+            // analog bits). Pragmatic: a player using both at once isn't a
+            // realistic case to optimize for; the simpler "last writer wins"
+            // rule avoids cross-source blending edge cases.
+            const bool kb_fwd = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_FORWARD);
+            const bool kb_back = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_BACKWARD);
+            const bool kb_left = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_LEFT);
+            const bool kb_right = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_RIGHT);
+
+            if (kb_fwd || kb_back || kb_left || kb_right) {
+                // Signed direction along each axis.
+                const SLONG vx_sign = (kb_right ? 1 : 0) - (kb_left ? 1 : 0);
+                const SLONG vy_sign = (kb_back ? 1 : 0) - (kb_fwd ? 1 : 0);
+
+                // Deflection magnitude per axis:
+                //   1 axis active  → full deflection  AXIS_CENTRE = 32768
+                //   2 axes active  → diagonal — 32768 / sqrt(2) ≈ 23170 per
+                //                   axis, so the (vx, vy) magnitude stays at
+                //                   32768 just like a stick on its rim.
+                constexpr SLONG WASD_FULL_DEFLECTION_PER_AXIS = 32768;
+                constexpr SLONG WASD_DIAG_DEFLECTION_PER_AXIS = 23170;
+                const SLONG mag = (vx_sign != 0 && vy_sign != 0)
+                    ? WASD_DIAG_DEFLECTION_PER_AXIS
+                    : WASD_FULL_DEFLECTION_PER_AXIS;
+
+                SLONG axis_x = AXIS_CENTRE + vx_sign * mag;
+                SLONG axis_y = AXIS_CENTRE + vy_sign * mag;
+                if (axis_x < 0)
+                    axis_x = 0;
+                if (axis_x > 65535)
+                    axis_x = 65535;
+                if (axis_y < 0)
+                    axis_y = 0;
+                if (axis_y > 65535)
+                    axis_y = 65535;
+
+                // Clear any previous bits-18-31 packing from the JOY branch
+                // before writing WASD's, otherwise OR'ing in WASD on top of a
+                // partially-set gamepad packing would garble the magnitude.
+                input &= 0x0003FFFF;
+                analogue = 1;
+                input |= ((axis_x >> 9) + 0) << 18;
+                input |= ((axis_y >> 9) + 0) << 25;
+
+                // Digital direction flags — same thresholds as gamepad stick path.
+                if (axis_x > (SLONG)AXIS_MAX)
+                    input |= INPUT_MASK_RIGHT;
+                else if (axis_x < (SLONG)AXIS_MIN)
+                    input |= INPUT_MASK_LEFT;
+
+                if (axis_y > (SLONG)AXIS_MAX) {
+                    input |= INPUT_MASK_BACKWARDS;
+                } else if (axis_y < (SLONG)AXIS_MIN) {
+                    input |= INPUT_MASK_FORWARDS;
+                    input |= INPUT_MASK_MOVE;
+                }
+
+                g_dwLastInputChangeTime = dwCurrentTime;
+            } else if (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE) {
+                // No WASD held AND KBM is the active device. Pack CENTER stick
+                // (bits 18-31) so GET_JOYX/Y returns 0 — without this baseline,
+                // raw zero bits in 18-31 decode as -128 (full deflection), which
+                // process_analogue_movement interprets as "stick fully zenged" →
+                // character forced into STATE_MOVEING / ACTION_RUN → action_run
+                // table maps PUNCH → ACTION_SHOOT → no gun → silent no-op
+                // (the click-doesn't-punch bug).
+                //
+                // Previously the gamepad block above provided this baseline
+                // (always packing CENTER even when stick was at rest), but with
+                // gamepad now gated by active_input_device != KBM, that path no
+                // longer fires when KBM is active — so KBM must provide its own
+                // neutral baseline. Also covers the gamepad-disconnected case
+                // identically: bits 18-31 always have a valid encoding.
+                //
+                // Clear bits 18-31 first to drop any stale gamepad packing from
+                // a previous tick (in case active device was just switched).
+                constexpr SLONG WASD_AXIS_CENTRE_PACKED = 64; // AXIS_CENTRE >> 9
+                input &= 0x0003FFFF;
+                input |= WASD_AXIS_CENTRE_PACKED << 18;
+                input |= WASD_AXIS_CENTRE_PACKED << 25;
+                analogue = 0;
             }
 
-            g_dwLastInputChangeTime = dwCurrentTime;
-        } else if (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE) {
-            // No WASD held AND KBM is the active device. Pack CENTER stick
-            // (bits 18-31) so GET_JOYX/Y returns 0 — without this baseline,
-            // raw zero bits in 18-31 decode as -128 (full deflection), which
-            // process_analogue_movement interprets as "stick fully zenged" →
-            // character forced into STATE_MOVEING / ACTION_RUN → action_run
-            // table maps PUNCH → ACTION_SHOOT → no gun → silent no-op
-            // (the click-doesn't-punch bug).
-            //
-            // Previously the gamepad block above provided this baseline
-            // (always packing CENTER even when stick was at rest), but with
-            // gamepad now gated by active_input_device != KBM, that path no
-            // longer fires when KBM is active — so KBM must provide its own
-            // neutral baseline. Also covers the gamepad-disconnected case
-            // identically: bits 18-31 always have a valid encoding.
-            //
-            // Clear bits 18-31 first to drop any stale gamepad packing from
-            // a previous tick (in case active device was just switched).
-            constexpr SLONG WASD_AXIS_CENTRE_PACKED = 64; // AXIS_CENTRE >> 9
-            input &= 0x0003FFFF;
-            input |= WASD_AXIS_CENTRE_PACKED << 18;
-            input |= WASD_AXIS_CENTRE_PACKED << 25;
-            analogue = 0;
+            // Keyboard L2 equivalent — Ctrl + WASD drive the SAME tactical-mode
+            // machine as the gamepad's L2 + stick: tap Ctrl → roll toward the WASD
+            // direction, hold Ctrl → slow-walk. Gated on KBM being the active device
+            // so it never fights the gamepad path. WASD maps to a camera-frame stick
+            // offset; only the 8-way direction and "anything held" matter to the
+            // machine, so a fixed full deflection per held axis is fine.
+            if (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE) {
+                const bool ctrl_engaged = KEYBINDS_modern_held(KB_MOD_FOOT_TACTICAL);
+                const SLONG kb_vx = (kb_right ? 1 : 0) - (kb_left ? 1 : 0);
+                const SLONG kb_vy = (kb_back ? 1 : 0) - (kb_fwd ? 1 : 0);
+                constexpr SLONG KB_DEFLECTION = 32768; // full per-axis (well past deadzone)
+                const SLONG dx_c = kb_vx * KB_DEFLECTION;
+                const SLONG dy_c = kb_vy * KB_DEFLECTION;
+                const bool stick_in_deadzone = (kb_vx == 0 && kb_vy == 0);
+                process_l2_tactical(ctrl_engaged, dx_c, dy_c, stick_in_deadzone, NET_PERSON(0));
+
+                // Zoom / back-walk modifier on KBM (default E): held from a
+                // standstill = zoom (mouse rotates), held + movement = back-walk.
+                // The KBM counterpart of the gamepad's L1. Gated by
+                // input_gameplay_enabled() so F1-debug suppresses it (matches the
+                // first-person zoom pose gate).
+                const bool e_held = input_gameplay_enabled() && KEYBINDS_modern_held(KB_MOD_FOOT_AIM);
+                process_zoomwalk(e_held, dx_c, dy_c, stick_in_deadzone, NET_PERSON(0));
+            }
+
+            if (input_key_held(ACT_FOOT_INVENTORY_KKEY))
+                input |= INPUT_MASK_SELECT;
+
+            if (KEYBINDS_modern_held(KB_MOD_FOOT_JUMP))
+                input |= INPUT_MASK_JUMP;
+
+            // Punch / Kick (default LMB / RMB, rebindable to any key or mouse button).
+            // Digital reads: trigger-pull strength is not modeled on KBM —
+            // weapon_feel_evaluate_fire is bypassed on this path (same as the
+            // historical keyboard Z punch behavior). For melee that's fine;
+            // for gun fire the weapon's own cyclic-rate gating applies.
+            if (KEYBINDS_modern_held(KB_MOD_FOOT_PUNCH))
+                input |= INPUT_MASK_PUNCH;
+            if (KEYBINDS_modern_held(KB_MOD_FOOT_KICK))
+                input |= INPUT_MASK_KICK;
+
+            // Use / Interact (default F), Sprint (default L-Shift), Stealth (default C).
+            if (KEYBINDS_modern_held(KB_MOD_FOOT_USE))
+                input |= INPUT_MASK_ACTION;
+            if (KEYBINDS_modern_held(KB_MOD_FOOT_SPRINT))
+                input |= INPUT_MASK_SPRINT;
+            if (KEYBINDS_modern_held(KB_MOD_FOOT_STEALTH))
+                input |= INPUT_MASK_STEALTH;
         }
-
-        // Keyboard L2 equivalent — Ctrl + WASD drive the SAME tactical-mode
-        // machine as the gamepad's L2 + stick: tap Ctrl → roll toward the WASD
-        // direction, hold Ctrl → slow-walk. Gated on KBM being the active device
-        // so it never fights the gamepad path. WASD maps to a camera-frame stick
-        // offset; only the 8-way direction and "anything held" matter to the
-        // machine, so a fixed full deflection per held axis is fine.
-        if (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE) {
-            const bool ctrl_engaged = KEYBINDS_modern_held(KB_MOD_FOOT_TACTICAL);
-            const SLONG kb_vx = (kb_right ? 1 : 0) - (kb_left ? 1 : 0);
-            const SLONG kb_vy = (kb_back ? 1 : 0) - (kb_fwd ? 1 : 0);
-            constexpr SLONG KB_DEFLECTION = 32768; // full per-axis (well past deadzone)
-            const SLONG dx_c = kb_vx * KB_DEFLECTION;
-            const SLONG dy_c = kb_vy * KB_DEFLECTION;
-            const bool stick_in_deadzone = (kb_vx == 0 && kb_vy == 0);
-            process_l2_tactical(ctrl_engaged, dx_c, dy_c, stick_in_deadzone, NET_PERSON(0));
-
-            // Zoom / back-walk modifier on KBM (default E): held from a
-            // standstill = zoom (mouse rotates), held + movement = back-walk.
-            // The KBM counterpart of the gamepad's L1. Gated by
-            // input_gameplay_enabled() so F1-debug suppresses it (matches the
-            // first-person zoom pose gate).
-            const bool e_held = input_gameplay_enabled() && KEYBINDS_modern_held(KB_MOD_FOOT_AIM);
-            process_zoomwalk(e_held, dx_c, dy_c, stick_in_deadzone, NET_PERSON(0));
-        }
-
-        // Tanky-arrow reference implementation — kept here commented in
-        // case anyone wants to bring back the old PC control scheme as an
-        // opt-in setting. Not on the roadmap. Original Shift+arrow behavior
-        // was strafe (STEP_LEFT/RIGHT) vs unmodified arrow = tank turn
-        // (LEFT/RIGHT).
-        //
-        // const bool kb_tank_fwd   = input_key_held(ACT_FOOT_MOVE_TANK_FORWARD_KKEY);
-        // const bool kb_tank_back  = input_key_held(ACT_FOOT_MOVE_TANK_BACKWARD_KKEY);
-        // const bool kb_tank_left  = input_key_held(ACT_FOOT_MOVE_TANK_TURN_LEFT_KKEY);
-        // const bool kb_tank_right = input_key_held(ACT_FOOT_MOVE_TANK_TURN_RIGHT_KKEY);
-        //
-        // if (kb_tank_fwd || kb_tank_back || kb_tank_left || kb_tank_right) {
-        //     analogue = 0;
-        //     input &= 0x0003FFFF;
-        // }
-        //
-        // if (kb_tank_fwd)  input |= INPUT_MASK_FORWARDS;
-        // if (kb_tank_back) input |= INPUT_MASK_BACKWARDS;
-        // if (kb_tank_left) {
-        //     if (ShiftFlag) input |= INPUT_MASK_STEP_LEFT;
-        //     else           input |= INPUT_MASK_LEFT;
-        // }
-        // if (kb_tank_right) {
-        //     if (ShiftFlag) input |= INPUT_MASK_STEP_RIGHT;
-        //     else           input |= INPUT_MASK_RIGHT;
-        // }
-
-        if (input_key_held(ACT_FOOT_INVENTORY_KKEY))
-            input |= INPUT_MASK_SELECT;
-
-        if (KEYBINDS_modern_held(KB_MOD_FOOT_JUMP))
-            input |= INPUT_MASK_JUMP;
-
-        // Punch / Kick (default LMB / RMB, rebindable to any key or mouse button).
-        // Digital reads: trigger-pull strength is not modeled on KBM —
-        // weapon_feel_evaluate_fire is bypassed on this path (same as the
-        // historical keyboard Z punch behavior). For melee that's fine;
-        // for gun fire the weapon's own cyclic-rate gating applies.
-        if (KEYBINDS_modern_held(KB_MOD_FOOT_PUNCH))
-            input |= INPUT_MASK_PUNCH;
-        if (KEYBINDS_modern_held(KB_MOD_FOOT_KICK))
-            input |= INPUT_MASK_KICK;
-
-        // Use / Interact (default F), Sprint (default L-Shift), Stealth (default C).
-        if (KEYBINDS_modern_held(KB_MOD_FOOT_USE))
-            input |= INPUT_MASK_ACTION;
-        if (KEYBINDS_modern_held(KB_MOD_FOOT_SPRINT))
-            input |= INPUT_MASK_SPRINT;
-        if (KEYBINDS_modern_held(KB_MOD_FOOT_STEALTH))
-            input |= INPUT_MASK_STEALTH;
     }
 
     if (input) {
@@ -4635,14 +4758,16 @@ ULONG apply_button_input_first_person(Thing* p_player, Thing* p_person, ULONG in
 
     *processed = 0;
 
-    // Zoom/look pose is active only while the zoom-walk modifier is in ZOOM mode
-    // (see process_zoomwalk, driven from get_hardware_input). The machine enters
-    // ZOOM only from a standstill with a neutral stick; the instant the stick is
-    // touched it latches to SLOWWALK, fpm goes false here, and the normal
-    // movement dispatcher runs the slow camera-relative step instead. The held
-    // state of the modifier (incl. the input_gameplay_enabled gate for MMB) is
-    // already folded into g_zoomwalk_mode by the machine.
-    if (g_zoomwalk_mode == ZOOMWALK_ZOOM) {
+    const bool classic_kbm = KEYBINDS_is_classic_kbm_active();
+    if (classic_kbm) {
+        // Classic 1999 PC: hold First-Person Look key (default A) to look
+        // around with direction keys; Punch fires when armed.
+        if (input_gameplay_enabled() && KEYBINDS_classic_held(KB_CLS_FIRST_PERSON)) {
+            fpm = UC_TRUE;
+        }
+    } else if (g_zoomwalk_mode == ZOOMWALK_ZOOM) {
+        // Modern KBM / Gamepad: zoom/look pose is active only while the
+        // zoom-walk modifier is in ZOOM mode (standstill, neutral stick).
         fpm = UC_TRUE;
     }
 
@@ -4678,7 +4803,28 @@ ULONG apply_button_input_first_person(Thing* p_player, Thing* p_person, ULONG in
         // ends up looking DOWN at the character). Here right-stick UP likewise
         // pitches the view DOWN. Same intuition across both modes — toggling
         // aim on/off doesn't flip the up/down feel.
-        {
+        if (classic_kbm) {
+            // Classic 1999 PC 1st-person lookaround (exact a8ea442a step sizes):
+            // Forward/Back pitch +-13, Left/Right yaw +-32, keyboard-only.
+            constexpr SLONG CLASSIC_FP_PITCH_STEP = 13;
+            constexpr SLONG CLASSIC_FP_YAW_STEP = 32;
+
+            if (input & INPUT_MASK_FORWARDS) {
+                look_pitch += CLASSIC_FP_PITCH_STEP;
+                input &= ~INPUT_MASK_MOVE;
+            }
+            if (input & INPUT_MASK_BACKWARDS) {
+                look_pitch -= CLASSIC_FP_PITCH_STEP;
+            }
+            if (!CONTROLS_inventory_mode) {
+                if (input & INPUT_MASK_LEFT) {
+                    p_person->Draw.Tweened->Angle = (p_person->Draw.Tweened->Angle + CLASSIC_FP_YAW_STEP) & 2047;
+                }
+                if (input & INPUT_MASK_RIGHT) {
+                    p_person->Draw.Tweened->Angle = (p_person->Draw.Tweened->Angle - CLASSIC_FP_YAW_STEP) & 2047;
+                }
+            }
+        } else {
             constexpr SLONG STICK_DEAD = 8000;
             // Zoom-look stick rates (per-frame at full deflection): track the
             // gamepad sensitivity and run at ZOOM_LOOK_RATIO of the normal
@@ -4873,7 +5019,14 @@ void process_hardware_level_input_for_player(Thing* p_player)
 
     // Camera controls are processed before InputDone / cutscene blocking,
     // so the player can still switch cameras during cutscenes.
-    if (pl->Pressed & INPUT_MASK_CAMERA) {
+    // In Classic KBM, F5/F6/F7 emit a one-tick INPUT_MASK_CAMERA | CAM1..3
+    // pulse, so check `input` directly on that tick and strip CAM_TYPE before
+    // CAM_LEFT/CAM_RIGHT run. Modern / Gamepad keeps the original pl->Pressed
+    // timing byte-for-byte.
+    const bool cam_trigger = KEYBINDS_is_classic_kbm_active()
+        ? ((input & INPUT_MASK_CAMERA) != 0)
+        : ((pl->Pressed & INPUT_MASK_CAMERA) != 0);
+    if (cam_trigger) {
         g_iPlayerCameraMode = input & INPUT_MASKM_CAM_TYPE;
         g_iPlayerCameraMode >>= INPUT_MASKM_CAM_SHIFT;
         input &= ~INPUT_MASKM_CAM_TYPE;
@@ -5068,9 +5221,11 @@ SLONG continue_pressing_action(Thing* p_person)
     return (1);
 }
 
-// Returns true if the player is holding the SPRINT button.
+// Returns true if the player is holding the SPRINT button (or unified ACTION in Classic KBM).
 SLONG continue_pressing_sprint(Thing* p_person)
 {
+    if (KEYBINDS_is_classic_kbm_active())
+        return continue_pressing_action(p_person);
     if (p_person->Genus.Person->PlayerID) {
         Thing* p_player = NET_PLAYER(p_person->Genus.Person->PlayerID - 1);
         return (p_player->Genus.Player->Input & INPUT_MASK_SPRINT) ? 1 : 0;

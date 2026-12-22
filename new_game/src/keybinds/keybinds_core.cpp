@@ -5,6 +5,7 @@
 
 #include "engine/input/gamepad_globals.h" // active_input_device, INPUT_DEVICE_KEYBOARD_MOUSE
 #include "engine/input/input_frame.h" // input_key_*, input_mouse_btn_*, INPUT_MBTN_COUNT
+#include "engine/input/mouse_capture.h" // mouse_capture_sync_scheme
 #include "engine/io/oc_config.h" // OC_CONFIG_get_string, OC_CONFIG_set_string
 #include "game/action_map/input_codes.h" // KKEY_*, MBTN_*
 #include "localization/localization.h" // LOC_own
@@ -455,6 +456,9 @@ void KEYBINDS_set_scheme(ControlScheme scheme)
 
     OC_CONFIG_set_string(CFG_SEC_CONTROLS, CFG_KEY_SCHEME,
         (s_scheme == CONTROL_SCHEME_CLASSIC) ? SCHEME_TOKEN_CLASSIC : SCHEME_TOKEN_MODERN);
+
+    // Sync mouse capture immediately for live Pause Menu scheme switches.
+    mouse_capture_sync_scheme();
 }
 
 bool KEYBINDS_is_classic_kbm_active(void)

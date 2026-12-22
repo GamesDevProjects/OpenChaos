@@ -6,6 +6,7 @@
 #include "engine/platform/wind_procs_globals.h" // app_inactive
 #include "game/game_globals.h" // the_game (GAME_STATE via game_types.h)
 #include "game/game_types.h" // GS_* bits + macros
+#include "keybinds/keybinds.h" // KEYBINDS_is_classic_kbm_active
 #include "ui/menus/gamemenu_globals.h" // GAMEMENU_menu_type
 
 namespace {
@@ -122,6 +123,18 @@ void mouse_capture_update()
         return;
     }
 
+    if (KEYBINDS_is_classic_kbm_active()) {
+        // Classic 1999 PC controls are keyboard-only: suppress mouse capture
+        // while still tracking gameplay edges so toggling back to Modern in
+        // the Pause Menu cleanly re-engages capture on resume.
+        s_capture_requested = false;
+        s_temp_release_for_debug = false;
+        s_was_in_gameplay = is_in_active_gameplay();
+        s_was_in_play_game = (GAME_STATE & GS_PLAY_GAME) != 0;
+        apply_capture(false);
+        return;
+    }
+
     const bool now_in_gameplay = is_in_active_gameplay();
     const bool focused = !app_inactive;
     const bool visible = !sdl3_window_is_minimized();
@@ -185,6 +198,8 @@ bool mouse_capture_on_button(int /*button*/, bool down)
         return false;
     if (s_suppressed)
         return false;
+    if (KEYBINDS_is_classic_kbm_active())
+        return false;
     if (!is_in_active_gameplay())
         return false;
     if (app_inactive)
@@ -203,6 +218,21 @@ bool mouse_capture_on_button(int /*button*/, bool down)
 bool mouse_capture_is_active()
 {
     return s_currently_applied;
+}
+
+void mouse_capture_sync_scheme()
+{
+    if (KEYBINDS_is_classic_kbm_active()) {
+        s_capture_requested = false;
+        s_temp_release_for_debug = false;
+        apply_capture(false);
+    } else {
+        // Allow immediate re-engagement if switching back to Modern while
+        // already in gameplay; when called from Pause Menu, mouse_capture_update
+        // below sets s_was_in_gameplay = false so resume triggers gameplay_edge.
+        s_was_in_gameplay = false;
+    }
+    mouse_capture_update();
 }
 
 void mouse_capture_set_suppressed(bool suppressed)

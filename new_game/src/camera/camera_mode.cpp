@@ -1,8 +1,16 @@
 #include "camera/camera_mode.h"
 #include "engine/input/gamepad_globals.h" // active_input_device, INPUT_DEVICE_*
+#include "keybinds/keybinds.h" // KEYBINDS_is_classic_kbm_active
 
 CameraMode get_active_camera_mode()
 {
+    // Classic 1999 PC controls are keyboard-only and always use the classic
+    // auto-follow third-person camera (with End/Del/PgDn/F5..F7 manual keys).
+    // Touching a gamepad flips active_input_device off KBM so this returns
+    // false and gamepad retains its normal GAMEPAD_DEFAULT_CAMERA_MODE.
+    if (KEYBINDS_is_classic_kbm_active())
+        return CAMERA_MODE_AUTO;
+
     // Map the live input device to the compile-time default mode.
     // Future: read a settings override and let the player force a mode
     // regardless of device. For now strictly device-driven.
