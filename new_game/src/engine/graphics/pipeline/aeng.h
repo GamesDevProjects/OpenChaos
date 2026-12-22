@@ -57,7 +57,7 @@ void AENG_set_camera(
     SLONG roll);
 
 // uc_orig: AENG_set_camera_radians (fallen/DDEngine/Headers/aeng.h)
-// Overload with explicit splitscreen mode (POLY_SPLITSCREEN_*).
+// Overload with explicit splitscreen mode (POLY_SPLITSCREEN_*) and gameplay FOV scale.
 void AENG_set_camera_radians(
     SLONG world_x,
     SLONG world_y,
@@ -65,7 +65,8 @@ void AENG_set_camera_radians(
     float yaw,
     float pitch,
     float roll,
-    SLONG splitscreen);
+    SLONG splitscreen,
+    float fov_scale = 1.0F);
 
 // uc_orig: AENG_world_line (fallen/DDEngine/Headers/aeng.h)
 void AENG_world_line(

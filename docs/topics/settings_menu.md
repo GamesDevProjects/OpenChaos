@@ -51,6 +51,8 @@ All settings persist to `OpenChaos.config.json` in the OS per-user data folder:
 | Antialiasing (FXAA) | `video.antialiasing` | `bool` (`On` / `Off`) | `true` | Live (`composition_set_aa()`) |
 | CRT Effect | `video.crt_effect` | `bool` (`On` / `Off`) | `false` | Live (`g_crt_enabled`) |
 
+Custom **Field of View** applies to gameplay only; scripted cutscenes, conversations, and playcuts always render at `1.0x` so original camera framing is preserved.
+
 ### Graphics (11 rows)
 
 All Graphics toggles persist immediately and apply live through `AENG_get_detail_levels()` / `AENG_set_detail_levels()`. The legacy dead `video.detail_perspective` flag is intentionally omitted from the UI and preserved untouched.
@@ -154,7 +156,7 @@ Outside `new_game/src/settings/`, edits are restricted to compact hook and sette
 | Build & flag | `new_game/CMakeLists.txt`, `feature_flags.h/.cpp` | Compile `settings_core.cpp`/`settings_ui.cpp`; add `ext_settings_menu`. |
 | Config | `engine/io/oc_config.h/.cpp` | Add `exclusive_fullscreen`, `borderless_live`, `fullscreen_width`, `fullscreen_height`, `fov_scale`, `ultrawide_unlock`, `controls`, `keybinds_modern`, and `keybinds_classic` defaults/migration and `OC_CONFIG_set_bool()`. |
 | Keybinds | `keybinds/keybinds.h`, `keybinds_core.cpp` | Modern (24-action) & Classic 1999 (16-key) KBM rebinding, conflict swap, and JSON persistence (see [controls_and_keybinds.md](controls_and_keybinds.md)). |
-| FOV & Graphics | `engine/graphics/pipeline/aeng.cpp`, `poly.cpp`, `poly_render.h/.cpp` | Use `SETTINGS_get_fov_scale()`; extend `AENG_get`/`set_detail_levels()` for `stars`, `moon_reflection`, `people_reflection`, and `filter`; add guarded `POLY_reinit_render_states()`. |
+| FOV & Graphics | `engine/graphics/pipeline/aeng.h/.cpp`, `poly.h/.cpp`, `poly_render.h/.cpp` | Apply `SETTINGS_get_fov_scale()` to gameplay only (passing `fov_scale` into `POLY_camera_set()`, `1.0x` in cutscenes/conversations/playcuts); extend `AENG_get`/`set_detail_levels()` for `stars`, `moon_reflection`, `people_reflection`, and `filter`; add guarded `POLY_reinit_render_states()`. |
 | Ultrawide & FXAA | `backend_opengl/game/core.cpp`, `postprocess/composition.h/.cpp` | Gate `FOV_CAP_ASPECT` clamp on `!SETTINGS_get_ultrawide_unlock()` (keeping `FOV_MIN_ASPECT` unconditional), log display modes (including `Borderless (Live)`) in `OpenDisplay`, and add `composition_set_aa()` / `composition_get_aa()`. |
 | Display & Input | `engine/platform/sdl3_bridge.h/.cpp`, `engine/platform/host.cpp`, `camera/look_sensitivity.h/.cpp`, `engine/input/input_frame.h/.cpp` | Canonical `SDL_WINDOW_FULLSCREEN` (Borderless & Exclusive mode matching), Windows-only `Borderless (Live)` (`SDL_WINDOW_BORDERLESS` at `y - 1`, `h + 1` with drawable height adjustment), `sdl3_display_get_resolutions()` / `sdl3_display_get_fullscreen_resolutions()`, `sdl3_open_url()` (`SDL_OpenURL()`), mode-aware `sdl3_gl_configure_vsync()`, `CAM_reload_look_sensitivity()`, `input_frame_reload_deadzones()`, Mouse 4/5 & ISO `<>|` input, and `s_gameplay_deadzone_raw` wiring in `apply_stick_deadzone()`. |
 | Live Audio | `engine/audio/mfx_globals.h`, `mfx.h/.cpp` | Store unscaled `base_gain` on `MFX_Voice` and add `MFX_set_volumes_float()` to update active OpenAL sources live. |

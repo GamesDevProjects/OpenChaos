@@ -71,6 +71,7 @@ extern SLONG ScreenHeight;
 // Additional includes for chunk 5b
 #include "map/sewers.h"
 #include "missions/eway.h"
+#include "missions/playcuts_globals.h" // PLAYCUTS_playing
 #include "things/core/thing_globals.h"
 #include "map/supermap_globals.h"
 
@@ -521,7 +522,8 @@ void AENG_calc_gamut(
 }
 
 // uc_orig: AENG_set_camera_radians (fallen/DDEngine/Source/aeng.cpp)
-// Sets the camera from world position + euler angles (radians), with splitscreen mode.
+// Sets the camera from world position + euler angles (radians), with splitscreen mode
+// and the effective gameplay FOV scale applied to AENG_lens (1.0F during cutscenes).
 void AENG_set_camera_radians(
     SLONG wx,
     SLONG wy,
@@ -529,7 +531,8 @@ void AENG_set_camera_radians(
     float y,
     float p,
     float r,
-    SLONG splitscreen)
+    SLONG splitscreen,
+    float fov_scale)
 {
     AENG_cam_x = float(wx);
     AENG_cam_y = float(wy);
@@ -552,7 +555,8 @@ void AENG_set_camera_radians(
         AENG_cam_roll,
         float(AENG_DRAW_DIST) * 256.0F,
         AENG_LENS,
-        splitscreen);
+        splitscreen,
+        fov_scale);
 
     FMATRIX_vector(AENG_cam_vec, (y * 2048) / (2 * PI), (p * 2048) / (2 * PI));
 
@@ -590,6 +594,10 @@ void AENG_set_camera(
     FC_cam[0].pitch = p << 8;
     FC_cam[0].roll = r << 8;
 
+    const float fov_scale = ((PLAYCUTS_playing != 0) || (GAME_cut_scene != 0))
+        ? 1.0F
+        : SETTINGS_get_fov_scale();
+
     AENG_set_camera_radians(
         wx,
         wy,
@@ -597,7 +605,8 @@ void AENG_set_camera(
         radians_yaw,
         radians_pitch,
         radians_roll,
-        POLY_SPLITSCREEN_NONE);
+        POLY_SPLITSCREEN_NONE,
+        fov_scale);
 }
 
 // uc_orig: AENG_mark_night_squares_as_deleteme (fallen/DDEngine/Source/aeng.cpp)
@@ -6392,6 +6401,9 @@ void AENG_draw(SLONG draw_3d)
             // is clamped at base/MIN so the letterbox branch in
             // POLY_camera_set can take over continuously (character size
             // stays 4:3-width-equivalent across the MIN boundary).
+            const float fov_scale = ((PLAYCUTS_playing != 0) || (GAME_cut_scene != 0))
+                ? 1.0F
+                : SETTINGS_get_fov_scale();
             {
                 const float real_aspect = float(ScreenWidth) / float(ScreenHeight);
                 const float base_aspect = float(DisplayWidth) / float(DisplayHeight);
@@ -6402,7 +6414,7 @@ void AENG_draw(SLONG draw_3d)
                     auto_zoom = base_aspect / zoom_aspect;
                 }
                 AENG_lens = fc->lens * 1.5F * (1.0F / float(65536.0F))
-                    / (SETTINGS_get_fov_scale() * auto_zoom);
+                    / (fov_scale * auto_zoom);
             }
 
             AENG_set_camera_radians(
@@ -6412,7 +6424,8 @@ void AENG_draw(SLONG draw_3d)
                 float(fc->yaw) * (2.0F * PI / (2048.0F * 256.0F)),
                 float(fc->pitch) * (2.0F * PI / (2048.0F * 256.0F)),
                 float(fc->roll) * (2.0F * PI / (2048.0F * 256.0F)),
-                (i == 0) ? POLY_SPLITSCREEN_TOP : POLY_SPLITSCREEN_BOTTOM);
+                (i == 0) ? POLY_SPLITSCREEN_TOP : POLY_SPLITSCREEN_BOTTOM,
+                fov_scale);
 
             AENG_cur_fc_cam = i;
 
@@ -6442,14 +6455,16 @@ void AENG_draw(SLONG draw_3d)
         SLONG old_cam_lens = fc->lens;
 
         // If there is a cut-scene camera, let EWAY override the FC_cam fields.
-        if (EWAY_grab_camera(
-                &fc->x,
-                &fc->y,
-                &fc->z,
-                &fc->yaw,
-                &fc->pitch,
-                &fc->roll,
-                &fc->lens)) {
+        const bool eway_cam = EWAY_grab_camera(
+                                  &fc->x,
+                                  &fc->y,
+                                  &fc->z,
+                                  &fc->yaw,
+                                  &fc->pitch,
+                                  &fc->roll,
+                                  &fc->lens)
+            != 0;
+        if (eway_cam) {
             // EWAY_grab_camera just wrote raw post-tick state from the
             // EWAY_cam_* globals into fc->*. Substitute interpolated values
             // from the EWAY snapshot — without this, render reads camera
@@ -6498,7 +6513,10 @@ void AENG_draw(SLONG draw_3d)
 
         // See the note above the splitscreen branch for why the multiplier
         // AND auto-zoom are applied to AENG_lens itself rather than inside
-        // POLY_camera_set.
+        // POLY_camera_set. Custom FOV applies to gameplay only; scripted
+        // cutscenes, conversations, and playcuts stay at 1.0x.
+        const bool cutscene_cam = eway_cam || (PLAYCUTS_playing != 0) || (GAME_cut_scene != 0);
+        const float fov_scale = cutscene_cam ? 1.0F : SETTINGS_get_fov_scale();
         {
             const float real_aspect = float(ScreenWidth) / float(ScreenHeight);
             const float base_aspect = float(DisplayWidth) / float(DisplayHeight);
@@ -6509,7 +6527,7 @@ void AENG_draw(SLONG draw_3d)
                 auto_zoom = base_aspect / zoom_aspect;
             }
             AENG_lens = fc->lens * (1.0F / float(65536.0F))
-                / (SETTINGS_get_fov_scale() * auto_zoom);
+                / (fov_scale * auto_zoom);
         }
 
         AENG_set_camera_radians(
@@ -6519,7 +6537,8 @@ void AENG_draw(SLONG draw_3d)
             float(fc->yaw) * (2.0F * PI / (2048.0F * 256.0F)),
             float(fc->pitch) * (2.0F * PI / (2048.0F * 256.0F)),
             float(fc->roll) * (2.0F * PI / (2048.0F * 256.0F)),
-            POLY_SPLITSCREEN_NONE);
+            POLY_SPLITSCREEN_NONE,
+            fov_scale);
 
         AENG_cur_fc_cam = 0;
 

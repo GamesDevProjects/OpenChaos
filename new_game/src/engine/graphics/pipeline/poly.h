@@ -91,6 +91,7 @@ extern float POLY_cam_matrix[9];
 // Sets camera position and orientation for the current frame.
 // view_dist: max distance a point should be from the camera.
 // lens: FOV multiplier — higher = more zoom. Typically ~1.5.
+// fov_scale: gameplay FOV multiplier already applied to lens (1.0F during cutscenes).
 void POLY_camera_set(
     float x,
     float y,
@@ -100,7 +101,8 @@ void POLY_camera_set(
     float roll,
     float view_dist,
     float lens,
-    SLONG splitscreen = POLY_SPLITSCREEN_NONE);
+    SLONG splitscreen = POLY_SPLITSCREEN_NONE,
+    float fov_scale = 1.0F);
 
 // Resets vertical screen-clip to full-screen (clears a persisted cutscene
 // letterbox). Call when leaving gameplay so the frontend isn't clipped.

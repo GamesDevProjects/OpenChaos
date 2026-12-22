@@ -13,7 +13,6 @@
 #include <string.h> // memset — per-page tally reset
 #endif
 #include "config.h"
-#include "settings/settings.h"
 
 // uc_orig: ScreenWidth/Height (fallen/DDLibrary/Source/GDisplay.cpp)
 // Actual window/fullscreen size in pixels (set by OpenDisplay). Used here
@@ -184,6 +183,7 @@ void POLY_reset_screen_clip(void)
 // Computes the 3x3 rotation matrix from yaw/pitch/roll, scales it by view_dist and aspect,
 // and uploads view/projection/viewport to Direct3D.
 // lens: FOV multiplier (higher = more zoom). splitscreen: POLY_SPLITSCREEN_NONE/TOP/BOTTOM.
+// fov_scale: gameplay FOV multiplier applied to AENG_lens (1.0F during cutscenes).
 void POLY_camera_set(
     float x,
     float y,
@@ -193,7 +193,8 @@ void POLY_camera_set(
     float roll,
     float view_dist,
     float lens,
-    SLONG splitscreen)
+    SLONG splitscreen,
+    float fov_scale)
 {
     POLY_splitscreen = splitscreen;
 
@@ -328,7 +329,7 @@ void POLY_camera_set(
             const float zoom_aspect = (real_aspect < min_aspect) ? min_aspect : real_aspect;
             auto_zoom = base_aspect / zoom_aspect;
         }
-        POLY_our_zoom = SETTINGS_get_fov_scale() * auto_zoom;
+        POLY_our_zoom = fov_scale * auto_zoom;
         POLY_sprite_scale = float(DisplayWidth) * 0.5F / POLY_ZCLIP_PLANE / POLY_our_zoom;
     }
     POLY_cam_view_dist = view_dist;
