@@ -333,3 +333,11 @@ bool sdl3_gamepad_rumble(SDL3_GamepadHandle handle, uint16_t low_freq, uint16_t 
 // Returns SDL3's vendor/product ID for DualSense detection.
 uint16_t sdl3_gamepad_vendor_id(SDL3_GamepadHandle handle);
 uint16_t sdl3_gamepad_product_id(SDL3_GamepadHandle handle);
+
+// ---------------------------------------------------------------------------
+// OS / Browser
+// ---------------------------------------------------------------------------
+
+// Open an external URL in the user's default web browser (wraps SDL_OpenURL).
+// Returns true on success.
+bool sdl3_open_url(const char* url);

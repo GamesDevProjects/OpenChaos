@@ -240,13 +240,16 @@ SLONG GAMEMENU_process()
     // menu becomes reactive.
     const bool menu_open = (GAMEMENU_menu_type != GAMEMENU_MENU_TYPE_NONE);
     const bool can_react = !menu_open || GAMEMENU_is_paused();
+    const bool settings_capturing = (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_SETTINGS)
+        && SETTINGS_is_capturing_input();
     // Suppress the keyboard ESC pause-toggle while F1 debug modifier is held
-    // (gameplay-input gate). Gamepad Start is left as-is — F1 is a keyboard
-    // concept; gamepad continues to behave normally.
-    const bool toggle_pause_kb = can_react && input_gameplay_enabled()
+    // (gameplay-input gate), and suppress all pause-cancel/start interception
+    // while Settings -> Key Bindings is actively capturing a key/mouse input.
+    const bool toggle_pause_kb = can_react && !settings_capturing && input_gameplay_enabled()
         && input_key_press_pending(ACT_MENU_TOGGLE_PAUSE_KKEY);
-    const bool toggle_pause_gp_start = can_react && input_btn_press_pending(ACT_MENU_TOGGLE_PAUSE_GBTN);
-    const bool cancel_in_open_menu = can_react && menu_open
+    const bool toggle_pause_gp_start = can_react && !settings_capturing
+        && input_btn_press_pending(ACT_MENU_TOGGLE_PAUSE_GBTN);
+    const bool cancel_in_open_menu = can_react && !settings_capturing && menu_open
         && input_btn_press_pending(ACT_MENU_CANCEL_GBTN);
     if (toggle_pause_kb || toggle_pause_gp_start || cancel_in_open_menu) {
         // Force-release in input_frame's CURRENT snapshot so same-frame

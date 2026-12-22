@@ -30,3 +30,8 @@ void SETTINGS_pause_open(void);
 bool SETTINGS_pause_handle_cancel(void); // returns true if sub-state consumed Cancel; false = close to PAUSE
 bool SETTINGS_pause_process(void); // returns true while staying in Settings; false = return to PAUSE
 void SETTINGS_pause_draw(void);
+
+// True while Key Bindings is actively capturing a key or mouse button.
+// Gates gamemenu.cpp pause-cancel/start interception so Esc and other inputs
+// are handled exclusively by capture mode with zero leak.
+bool SETTINGS_is_capturing_input(void);

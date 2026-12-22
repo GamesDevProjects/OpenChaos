@@ -1428,3 +1428,14 @@ char* sdl3_get_key_name(int game_scancode, char* out, int out_size)
     out[out_size - 1] = '\0';
     return out;
 }
+
+// ===========================================================================
+// OS / Browser
+// ===========================================================================
+
+bool sdl3_open_url(const char* url)
+{
+    if (!url || !url[0])
+        return false;
+    return SDL_OpenURL(url);
+}
