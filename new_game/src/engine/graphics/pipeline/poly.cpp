@@ -13,6 +13,7 @@
 #include <string.h> // memset — per-page tally reset
 #endif
 #include "config.h"
+#include "settings/settings.h"
 
 // uc_orig: ScreenWidth/Height (fallen/DDLibrary/Source/GDisplay.cpp)
 // Actual window/fullscreen size in pixels (set by OpenDisplay). Used here
@@ -327,7 +328,7 @@ void POLY_camera_set(
             const float zoom_aspect = (real_aspect < min_aspect) ? min_aspect : real_aspect;
             auto_zoom = base_aspect / zoom_aspect;
         }
-        POLY_our_zoom = OC_FOV_MULTIPLIER * auto_zoom;
+        POLY_our_zoom = SETTINGS_get_fov_scale() * auto_zoom;
         POLY_sprite_scale = float(DisplayWidth) * 0.5F / POLY_ZCLIP_PLANE / POLY_our_zoom;
     }
     POLY_cam_view_dist = view_dist;

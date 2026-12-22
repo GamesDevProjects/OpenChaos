@@ -110,6 +110,8 @@ struct MissionCache {
 #define FE_CONFIG_LANGUAGE_CONFIRM (19)
 // OpenChaos: In-game Achievements browser screen (feature flag ext_achievements).
 #define FE_ACHIEVEMENTS (20)
+// OpenChaos: Unified Settings screen (feature flag ext_settings_menu).
+#define FE_SETTINGS (21)
 
 // uc_orig: FE_NO_REALLY_QUIT (fallen/Source/frontend.cpp)
 #define FE_NO_REALLY_QUIT (-1)

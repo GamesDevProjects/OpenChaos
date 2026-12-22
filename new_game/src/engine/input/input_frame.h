@@ -146,6 +146,9 @@ float input_stick_y(InputStickId stick);
 // configured separately via gamepad.menu_stick_deadzone.
 int input_gameplay_deadzone_raw();
 
+// Reload gameplay and menu stick deadzones from OpenChaos.config.json.
+void input_frame_reload_deadzones();
+
 // ---- Triggers ---------------------------------------------------------------
 // trigger_idx: 15 = L2, 16 = R2 (matches rgbButtons indices for digital path).
 // Returns float [0.0, 1.0].

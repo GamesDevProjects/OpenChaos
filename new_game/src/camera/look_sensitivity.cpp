@@ -50,3 +50,9 @@ bool CAM_gamepad_invert_y()
     ensure_loaded();
     return s_gamepad_invert_y;
 }
+
+void CAM_reload_look_sensitivity()
+{
+    s_loaded = false;
+    ensure_loaded();
+}

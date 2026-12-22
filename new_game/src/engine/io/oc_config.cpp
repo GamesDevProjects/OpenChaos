@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
@@ -58,7 +59,7 @@ static void build_defaults_and_migrate(const char* ini_path)
         // fps_cap: max render FPS. <= 0 means unlimited (no cap). A positive
         // value below 30 is raised to 30 (sub-30 is choppy and has a present-
         // path hitch on Windows — see RENDER_FPS_MIN_CAP).
-        { "video", { { "detail_shadows", true }, { "detail_puddles", true }, { "detail_dirt", true }, { "detail_mist", true }, { "detail_rain", true }, { "detail_skyline", true }, { "detail_crinkles", true }, { "detail_stars", true }, { "detail_moon_reflection", true }, { "detail_people_reflection", true }, { "detail_filter", true }, { "detail_perspective", true }, { "fullscreen", true }, { "windowed_maximized", false }, { "windowed_width", 640 }, { "windowed_height", 480 }, { "vsync", true }, { "render_scale", 1.0 }, { "antialiasing", true }, { "crt_effect", false }, { "fps_cap", 300 } } },
+        { "video", { { "detail_shadows", true }, { "detail_puddles", true }, { "detail_dirt", true }, { "detail_mist", true }, { "detail_rain", true }, { "detail_skyline", true }, { "detail_crinkles", true }, { "detail_stars", true }, { "detail_moon_reflection", true }, { "detail_people_reflection", true }, { "detail_filter", true }, { "detail_perspective", true }, { "fullscreen", true }, { "exclusive_fullscreen", false }, { "borderless_live", false }, { "fullscreen_width", 0 }, { "fullscreen_height", 0 }, { "windowed_maximized", false }, { "windowed_width", 640 }, { "windowed_height", 480 }, { "vsync", true }, { "render_scale", 1.0 }, { "antialiasing", true }, { "crt_effect", false }, { "fps_cap", 300 }, { "fov_scale", 1.0 }, { "ultrawide_unlock", false } } },
         // scanner_follows: true = radar rotates with Darci's facing, false =
         // rotates with the camera (position is always relative to Darci). Default
         // false — the radar tracks where the camera looks.
@@ -145,6 +146,51 @@ static void build_defaults_and_migrate(const char* ini_path)
     // likewise not migrated (old DirectInput indices don't map to SDL3).
 }
 
+// Known boolean fields: normalized from legacy integer 0/1 on load and always
+// serialized as JSON booleans (even when absent from an older config file).
+struct ConfigBoolField {
+    const char* sec;
+    const char* key;
+};
+
+static const ConfigBoolField k_bool_fields[] = {
+    { "video", "detail_shadows" },
+    { "video", "detail_puddles" },
+    { "video", "detail_dirt" },
+    { "video", "detail_mist" },
+    { "video", "detail_rain" },
+    { "video", "detail_skyline" },
+    { "video", "detail_crinkles" },
+    { "video", "detail_stars" },
+    { "video", "detail_moon_reflection" },
+    { "video", "detail_people_reflection" },
+    { "video", "detail_filter" },
+    { "video", "detail_perspective" },
+    { "video", "fullscreen" },
+    { "video", "exclusive_fullscreen" },
+    { "video", "borderless_live" },
+    { "video", "windowed_maximized" },
+    { "video", "vsync" },
+    { "video", "antialiasing" },
+    { "video", "crt_effect" },
+    { "video", "ultrawide_unlock" },
+    { "game", "scanner_follows" },
+    { "movie", "play_movie" },
+    { "mouse", "camera_orbit_invert_y" },
+    { "gamepad", "camera_orbit_invert_y" },
+    { "textures", "tga_overrides_clump_for_levels" },
+    { "textures", "tga_overrides_clump_for_engine_assets" },
+};
+
+static bool is_known_bool_field(const std::string& sec, const char* key)
+{
+    for (const auto& bf : k_bool_fields) {
+        if (sec == bf.sec && std::strcmp(key, bf.key) == 0)
+            return true;
+    }
+    return false;
+}
+
 void OC_CONFIG_load(const char* ini_path)
 {
     // Config lives in the per-user data folder (the install dir may be read-only;
@@ -171,36 +217,8 @@ void OC_CONFIG_load(const char* ini_path)
             try {
                 g_config = json::parse(f);
                 // Normalise known bool fields: old files stored them as integer 0/1.
-                static const struct {
-                    const char* sec;
-                    const char* key;
-                } bool_fields[] = {
-                    { "video", "detail_shadows" },
-                    { "video", "detail_puddles" },
-                    { "video", "detail_dirt" },
-                    { "video", "detail_mist" },
-                    { "video", "detail_rain" },
-                    { "video", "detail_skyline" },
-                    { "video", "detail_crinkles" },
-                    { "video", "detail_stars" },
-                    { "video", "detail_moon_reflection" },
-                    { "video", "detail_people_reflection" },
-                    { "video", "detail_filter" },
-                    { "video", "detail_perspective" },
-                    { "video", "fullscreen" },
-                    { "video", "windowed_maximized" },
-                    { "video", "vsync" },
-                    { "video", "antialiasing" },
-                    { "video", "crt_effect" },
-                    { "game", "scanner_follows" },
-                    { "movie", "play_movie" },
-                    { "mouse", "camera_orbit_invert_y" },
-                    { "gamepad", "camera_orbit_invert_y" },
-                    { "textures", "tga_overrides_clump_for_levels" },
-                    { "textures", "tga_overrides_clump_for_engine_assets" },
-                };
                 bool upgraded = false;
-                for (auto& bf : bool_fields) {
+                for (const auto& bf : k_bool_fields) {
                     auto sit = g_config.find(bf.sec);
                     if (sit == g_config.end())
                         continue;
@@ -303,10 +321,18 @@ std::string OC_CONFIG_get_string(const char* section, const char* key, const cha
     return def;
 }
 
+void OC_CONFIG_set_bool(const char* section, const char* key, bool value)
+{
+    std::string sec = to_lower(section);
+    g_config[sec][key] = value;
+    config_save();
+}
+
 void OC_CONFIG_set_int(const char* section, const char* key, int value)
 {
     std::string sec = to_lower(section);
-    // Preserve JSON type: if the key is already stored as bool, keep it bool.
+    // Preserve JSON type: if the key is already stored as bool or is a known
+    // boolean field, serialize as a true JSON boolean.
     auto it = g_config.find(sec);
     if (it != g_config.end()) {
         auto jt = it->find(key);
@@ -315,6 +341,11 @@ void OC_CONFIG_set_int(const char* section, const char* key, int value)
             config_save();
             return;
         }
+    }
+    if (is_known_bool_field(sec, key)) {
+        g_config[sec][key] = (value != 0);
+        config_save();
+        return;
     }
     g_config[sec][key] = value;
     config_save();

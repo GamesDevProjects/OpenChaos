@@ -8,6 +8,8 @@
 #include "engine/console/message.h" // MSG_draw
 #include "engine/console/console.h" // CONSOLE_text_at (debug overlay)
 #include "engine/graphics/pipeline/poly.h"
+#include "engine/graphics/pipeline/poly_render.h"
+#include "settings/settings.h"
 #include "engine/graphics/geometry/mesh.h"
 #include "engine/graphics/lighting/ngamut.h"
 #include "engine/graphics/lighting/ngamut_globals.h"
@@ -2005,15 +2007,26 @@ void AENG_set_detail_levels(int stars,
     int perspective,
     int crinkles)
 {
+    const int prev_filter = AENG_detail_filter;
+
+    ENV_set_value_number("detail_stars", stars, "Video");
     ENV_set_value_number("detail_shadows", shadows, "Video");
+    ENV_set_value_number("detail_moon_reflection", moon_reflection, "Video");
+    ENV_set_value_number("detail_people_reflection", people_reflection, "Video");
     ENV_set_value_number("detail_puddles", puddles, "Video");
     ENV_set_value_number("detail_dirt", dirt, "Video");
     ENV_set_value_number("detail_mist", mist, "Video");
     ENV_set_value_number("detail_rain", rain, "Video");
     ENV_set_value_number("detail_skyline", skyline, "Video");
+    ENV_set_value_number("detail_filter", filter, "Video");
+    (void)perspective; // dead detail flag — intentionally not exposed
     ENV_set_value_number("detail_crinkles", crinkles, "Video");
 
     AENG_read_detail_levels();
+
+    if (AENG_detail_filter != prev_filter) {
+        POLY_reinit_render_states();
+    }
 }
 
 // AENG_draw_some_polys / AENG_guess_detail_levels — removed. These were a
@@ -2040,13 +2053,30 @@ void AENG_get_detail_levels(int* stars,
     int* perspective,
     int* crinkles)
 {
-    *shadows = AENG_detail_shadows;
-    *puddles = AENG_detail_puddles;
-    *dirt = AENG_detail_dirt;
-    *mist = AENG_detail_mist;
-    *rain = AENG_detail_rain;
-    *skyline = AENG_detail_skyline;
-    *crinkles = AENG_detail_crinkles;
+    if (stars)
+        *stars = AENG_detail_stars;
+    if (shadows)
+        *shadows = AENG_detail_shadows;
+    if (moon_reflection)
+        *moon_reflection = AENG_detail_moon_reflection;
+    if (people_reflection)
+        *people_reflection = AENG_detail_people_reflection;
+    if (puddles)
+        *puddles = AENG_detail_puddles;
+    if (dirt)
+        *dirt = AENG_detail_dirt;
+    if (mist)
+        *mist = AENG_detail_mist;
+    if (rain)
+        *rain = AENG_detail_rain;
+    if (skyline)
+        *skyline = AENG_detail_skyline;
+    if (filter)
+        *filter = AENG_detail_filter;
+    if (perspective)
+        *perspective = AENG_detail_perspective;
+    if (crinkles)
+        *crinkles = AENG_detail_crinkles;
 }
 
 // ---------------------------------------------------------------------------
@@ -6372,7 +6402,7 @@ void AENG_draw(SLONG draw_3d)
                     auto_zoom = base_aspect / zoom_aspect;
                 }
                 AENG_lens = fc->lens * 1.5F * (1.0F / float(65536.0F))
-                    / (OC_FOV_MULTIPLIER * auto_zoom);
+                    / (SETTINGS_get_fov_scale() * auto_zoom);
             }
 
             AENG_set_camera_radians(
@@ -6479,7 +6509,7 @@ void AENG_draw(SLONG draw_3d)
                 auto_zoom = base_aspect / zoom_aspect;
             }
             AENG_lens = fc->lens * (1.0F / float(65536.0F))
-                / (OC_FOV_MULTIPLIER * auto_zoom);
+                / (SETTINGS_get_fov_scale() * auto_zoom);
         }
 
         AENG_set_camera_radians(

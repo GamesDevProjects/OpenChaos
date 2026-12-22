@@ -72,6 +72,9 @@ float CAM_gamepad_orbit_sensitivity(); // 0..1
 bool CAM_mouse_invert_y();
 bool CAM_gamepad_invert_y();
 
+// Reload look sensitivity and invert-Y settings from OpenChaos.config.json.
+void CAM_reload_look_sensitivity();
+
 // ----------------------------------------------------------------------
 // Derived scales (runtime; depend on the live sensitivity above)
 // ----------------------------------------------------------------------

@@ -53,6 +53,10 @@ void composition_blit(int32_t window_w, int32_t window_h);
 int32_t composition_scene_width();
 int32_t composition_scene_height();
 
+// Live toggle for FXAA antialiasing (sampled each frame in composition_blit).
+void composition_set_aa(bool enabled);
+bool composition_get_aa();
+
 // Map a real-backbuffer pixel coordinate (e.g. a mouse event position)
 // into scene-FBO pixel coordinates using the most recent composition
 // target rectangle. Returns true when (win_x, win_y) falls inside the

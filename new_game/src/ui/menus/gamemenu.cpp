@@ -30,6 +30,7 @@
 #include "game/action_map/act_menu.h" // ACT_MENU_*
 #include "localization/localization.h"
 #include "achievements/achievements.h"
+#include "settings/settings.h"
 
 // Stick navigation thresholds and auto-repeat live in input_frame
 // (s_menu_dir_press_raw / release — from config gamepad.menu_stick_deadzone —
@@ -53,8 +54,10 @@
 #define GAMEMENU_MENU_TYPE_HELP_DETAIL 6
 // In-game Achievements browser screen (OpenChaos addition, feature flag ext_achievements).
 #define GAMEMENU_MENU_TYPE_ACHIEVEMENTS 7
+// In-game unified Settings screen (OpenChaos addition, feature flag ext_settings_menu).
+#define GAMEMENU_MENU_TYPE_SETTINGS 8
 // uc_orig: GAMEMENU_MENU_TYPE_NUMBER (fallen/Source/gamemenu.cpp)
-#define GAMEMENU_MENU_TYPE_NUMBER 8
+#define GAMEMENU_MENU_TYPE_NUMBER 9
 
 // Index (0-based) into HELP_TOPICS of the topic shown on the HELP_DETAIL screen.
 // Set when confirming a topic in HELP_LIST. Persists while the detail screen is up.
@@ -163,6 +166,7 @@ void GAMEMENU_initialise(SLONG menu)
     if (menu == GAMEMENU_MENU_TYPE_PAUSE) {
         QUICKSAVE_menu_hook(GAMEMENU_menu[menu].word, QS_MENU_PAUSE);
         ACHIEVEMENTS_pause_menu_hook(GAMEMENU_menu[menu].word);
+        SETTINGS_pause_menu_hook(GAMEMENU_menu[menu].word);
     } else if (menu == GAMEMENU_MENU_TYPE_LOST) {
         QUICKSAVE_menu_hook(GAMEMENU_menu[menu].word, QS_MENU_LOST);
     } else {
@@ -359,6 +363,14 @@ SLONG GAMEMENU_process()
             // Back from the achievements browser to the pause menu.
             GAMEMENU_initialise(GAMEMENU_MENU_TYPE_PAUSE);
             GAMEMENU_menu_selection = 1;
+            break;
+
+        case GAMEMENU_MENU_TYPE_SETTINGS:
+            // Back from the settings screen to the pause menu unless a sub-state consumed Cancel.
+            if (!SETTINGS_pause_handle_cancel()) {
+                GAMEMENU_initialise(GAMEMENU_MENU_TYPE_PAUSE);
+                GAMEMENU_menu_selection = 1;
+            }
             break;
 
         default:
@@ -563,13 +575,18 @@ SLONG GAMEMENU_process()
                     GAMEMENU_initialise(GAMEMENU_MENU_TYPE_PAUSE);
                     GAMEMENU_menu_selection = 1;
                 }
+            } else if (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_SETTINGS) {
+                if (!SETTINGS_pause_process()) {
+                    GAMEMENU_initialise(GAMEMENU_MENU_TYPE_PAUSE);
+                    GAMEMENU_menu_selection = 1;
+                }
             } else {
 
                 if (nav_up) {
                     GAMEMENU_menu_selection -= 1;
 
                     if (GAMEMENU_menu_selection < 1) {
-                        for (i = 1; i <= 7; i++) {
+                        for (i = 1; i < GAMEMENU_MAX_WORDS; i++) {
                             if (GAMEMENU_menu[GAMEMENU_menu_type].word[i] != NULL) {
                                 GAMEMENU_menu_selection = i;
                             }
@@ -582,14 +599,14 @@ SLONG GAMEMENU_process()
                 if (nav_down) {
                     GAMEMENU_menu_selection += 1;
 
-                    if ((GAMEMENU_menu_selection > 7) || (GAMEMENU_menu[GAMEMENU_menu_type].word[GAMEMENU_menu_selection] == NULL)) {
+                    if ((GAMEMENU_menu_selection >= GAMEMENU_MAX_WORDS) || (GAMEMENU_menu[GAMEMENU_menu_type].word[GAMEMENU_menu_selection] == NULL)) {
                         GAMEMENU_menu_selection = 1;
                     }
 
                     MFX_play_stereo(0, S_MENU_CLICK_START, MFX_REPLACE);
                 }
 
-                SATURATE(GAMEMENU_menu_selection, 1, 7);
+                SATURATE(GAMEMENU_menu_selection, 1, GAMEMENU_MAX_WORDS - 1);
 
                 if (GAMEMENU_menu[GAMEMENU_menu_type].word[GAMEMENU_menu_selection] == NULL) {
                     GAMEMENU_menu_selection -= 1;
@@ -629,6 +646,11 @@ SLONG GAMEMENU_process()
                     case ACHIEVEMENTS_PAUSE_WORD_SENTINEL:
                         ACHIEVEMENTS_pause_open();
                         GAMEMENU_initialise(GAMEMENU_MENU_TYPE_ACHIEVEMENTS);
+                        break;
+
+                    case SETTINGS_PAUSE_WORD_SENTINEL:
+                        SETTINGS_pause_open();
+                        GAMEMENU_initialise(GAMEMENU_MENU_TYPE_SETTINGS);
                         break;
 
                     case X_ABANDON_GAME:
@@ -1115,6 +1137,8 @@ void GAMEMENU_draw()
         GAMEMENU_draw_help_list();
     } else if (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_ACHIEVEMENTS) {
         ACHIEVEMENTS_pause_draw();
+    } else if (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_SETTINGS) {
+        SETTINGS_pause_draw();
     } else {
         MENUFONT_fadein_draw(320, 100, 255, XLAT_str(GAMEMENU_menu[GAMEMENU_menu_type].word[0]));
 
@@ -1131,18 +1155,26 @@ void GAMEMENU_draw()
         }
 
         if (bDrawMainPartOfMenu) {
-            // Tighten Pause row spacing when all 7 slots are occupied (quicksaves + Achievements)
-            // so QUICKSAVE_draw_menu_body() warning/refusal lines below remain unobstructed.
-            const bool compact_pause = (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_PAUSE)
-                && (GAMEMENU_menu[GAMEMENU_menu_type].word[7] != 0);
+            // Tighten Pause row spacing when 7+ slots are occupied (quicksaves + Achievements
+            // + Settings) so QUICKSAVE_draw_menu_body() warning/refusal lines below remain
+            // unobstructed. Preserve exact 7-item pitch (34 px) when slot 8 is unused.
+            constexpr SLONG PAUSE_COMPACT7_SLOT = 7;
+            constexpr SLONG PAUSE_COMPACT8_SLOT = 8;
+            static_assert(PAUSE_COMPACT8_SLOT < GAMEMENU_MAX_WORDS);
+            const bool compact_pause_8 = (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_PAUSE)
+                && (GAMEMENU_menu[GAMEMENU_menu_type].word[PAUSE_COMPACT8_SLOT] != 0);
+            const bool compact_pause_7 = (GAMEMENU_menu_type == GAMEMENU_MENU_TYPE_PAUSE)
+                && (GAMEMENU_menu[GAMEMENU_menu_type].word[PAUSE_COMPACT7_SLOT] != 0);
             constexpr SLONG PAUSE_COMPACT_BASE_Y = 136;
+            constexpr SLONG PAUSE_COMPACT8_PITCH = 30;
             constexpr SLONG PAUSE_COMPACT_PITCH = 34;
             constexpr SLONG PAUSE_DEFAULT_BASE_Y = 155;
             constexpr SLONG PAUSE_DEFAULT_PITCH = 40;
-            const SLONG base_y = compact_pause ? PAUSE_COMPACT_BASE_Y : PAUSE_DEFAULT_BASE_Y;
-            const SLONG pitch = compact_pause ? PAUSE_COMPACT_PITCH : PAUSE_DEFAULT_PITCH;
+            const SLONG base_y = (compact_pause_8 || compact_pause_7) ? PAUSE_COMPACT_BASE_Y : PAUSE_DEFAULT_BASE_Y;
+            const SLONG pitch = compact_pause_8 ? PAUSE_COMPACT8_PITCH
+                : (compact_pause_7 ? PAUSE_COMPACT_PITCH : PAUSE_DEFAULT_PITCH);
 
-            for (i = 1; i < 8; i++) {
+            for (i = 1; i < GAMEMENU_MAX_WORDS; i++) {
                 const SLONG word = GAMEMENU_menu[GAMEMENU_menu_type].word[i];
                 if (word) {
                     const UBYTE alpha = (i == GAMEMENU_menu_selection) ? 255 : 128;
@@ -1155,6 +1187,10 @@ void GAMEMENU_draw()
                         MENUFONT_AltScope _alt_font;
                         MENUFONT_fadein_draw(320, row_y, alpha,
                             LOC_own_menu("Achievements"));
+                    } else if (word == SETTINGS_PAUSE_WORD_SENTINEL) {
+                        MENUFONT_AltScope _alt_font;
+                        MENUFONT_fadein_draw(320, row_y, alpha,
+                            LOC_own_menu("SETTINGS"));
                     } else {
                         MENUFONT_fadein_draw(320, row_y, alpha, XLAT_str(word));
                     }

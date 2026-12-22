@@ -128,14 +128,17 @@ UBYTE s_stick_dir_repeat_armed[INPUT_STICK_COUNT][INPUT_DIR_COUNT];
 constexpr uint64_t INPUT_REPEAT_INITIAL_MS = 400;
 constexpr uint64_t INPUT_REPEAT_PERIOD_MS = 150;
 
-// Stick raw center. STICK_RAW_DEADZONE is the deadzone for the CONTINUOUS stick
-// output (apply_stick_deadzone → input_stick_x/y). 8192 = ~25%.
+// Stick raw center and default raw deadzone (8192 = 25% of STICK_RAW_CENTER).
 constexpr int STICK_RAW_CENTER = 32768;
 constexpr int STICK_RAW_DEADZONE = 8192;
+constexpr float STICK_DEADZONE_DEFAULT_FRAC = 0.25f;
+constexpr float STICK_DEADZONE_MAX_FRAC = 0.9f;
 
 // Configurable stick deadzones, RAW units (distance from center 32768). Loaded
-// from config in input_frame_init (gamepad section, stored as a fraction 0..1):
-//   s_gameplay_deadzone_raw : in-game movement/aim deadzone — exposed via
+// from config in input_frame_reload_deadzones (gamepad section, stored as a
+// fraction 0..1):
+//   s_gameplay_deadzone_raw : in-game movement/aim deadzone — used by
+//                             apply_stick_deadzone() and exposed via
 //                             input_gameplay_deadzone_raw() for input_actions'
 //                             get_hardware_input (the old NOISE_TOLERANCE).
 //   s_menu_dir_press_raw    : menu-navigation virtual-direction threshold;
@@ -144,20 +147,21 @@ constexpr int STICK_RAW_DEADZONE = 8192;
 // Defaults correspond to a 0.25 fraction (8192 raw). The menu threshold used to
 // be 4096 (a 0.125 fraction) — raised so controller drift doesn't auto-scroll
 // menus when the stick is left untouched.
-int s_gameplay_deadzone_raw = 8192;
-int s_menu_dir_press_raw = 8192;
-int s_menu_dir_release_raw = 4096;
+int s_gameplay_deadzone_raw = STICK_RAW_DEADZONE;
+int s_menu_dir_press_raw = STICK_RAW_DEADZONE;
+int s_menu_dir_release_raw = STICK_RAW_DEADZONE / 2;
 
 // Map raw 0..65535 (center 32768) to float [-1.0, 1.0] with deadzone applied.
 float apply_stick_deadzone(int raw)
 {
+    const int dz = s_gameplay_deadzone_raw;
     int delta = raw - STICK_RAW_CENTER;
-    if (delta > -STICK_RAW_DEADZONE && delta < STICK_RAW_DEADZONE) {
+    if (delta >= -dz && delta <= dz) {
         return 0.0f;
     }
     int sign = (delta > 0) ? 1 : -1;
-    int abs_excursion = (sign > 0 ? delta : -delta) - STICK_RAW_DEADZONE;
-    int max_excursion = STICK_RAW_CENTER - STICK_RAW_DEADZONE;
+    int abs_excursion = (sign > 0 ? delta : -delta) - dz;
+    int max_excursion = STICK_RAW_CENTER - dz;
     float val = float(abs_excursion) / float(max_excursion);
     if (val > 1.0f)
         val = 1.0f;
@@ -212,6 +216,11 @@ void input_frame_init()
     memset(s_stick_dir_repeat_armed, 0, sizeof(s_stick_dir_repeat_armed));
     s_last_key = 0;
 
+    input_frame_reload_deadzones();
+}
+
+void input_frame_reload_deadzones()
+{
     // Load stick deadzones from config. Stored as a fraction 0..1 of full
     // deflection; converted to RAW (× center). Clamped to [0, 0.9] so the stick
     // can never be fully dead. Runs after OC_CONFIG_load (config is read by the
@@ -219,12 +228,12 @@ void input_frame_init()
     auto frac_to_raw = [](float f) -> int {
         if (f < 0.0f)
             f = 0.0f;
-        if (f > 0.9f)
-            f = 0.9f;
+        if (f > STICK_DEADZONE_MAX_FRAC)
+            f = STICK_DEADZONE_MAX_FRAC;
         return (int)(f * STICK_RAW_CENTER);
     };
-    s_gameplay_deadzone_raw = frac_to_raw(OC_CONFIG_get_float("gamepad", "gameplay_stick_deadzone", 0.25f, 0.0f, 1.0f));
-    s_menu_dir_press_raw = frac_to_raw(OC_CONFIG_get_float("gamepad", "menu_stick_deadzone", 0.25f, 0.0f, 1.0f));
+    s_gameplay_deadzone_raw = frac_to_raw(OC_CONFIG_get_float("gamepad", "gameplay_stick_deadzone", STICK_DEADZONE_DEFAULT_FRAC, 0.0f, 1.0f));
+    s_menu_dir_press_raw = frac_to_raw(OC_CONFIG_get_float("gamepad", "menu_stick_deadzone", STICK_DEADZONE_DEFAULT_FRAC, 0.0f, 1.0f));
     s_menu_dir_release_raw = s_menu_dir_press_raw / 2; // half — hysteresis
 }
 

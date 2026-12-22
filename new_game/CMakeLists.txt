@@ -618,6 +618,10 @@ set(SOURCES_NEW
     src/achievements/achievements_assets.cpp
     src/achievements/achievements_ui.cpp
 
+    # --- Unified Settings Menu (feature flag ext_settings_menu) ---
+    src/settings/settings_core.cpp
+    src/settings/settings_ui.cpp
+
     # === Localization mods ===
     src/localization/localization.cpp
     src/localization/loc_config.cpp

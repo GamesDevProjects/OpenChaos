@@ -41,6 +41,17 @@ void POLY_reset_render_states()
     RenderStates_OK = false;
 }
 
+void POLY_reinit_render_states(void)
+{
+    // Only rebuild immediately if render states were already initialised (e.g.
+    // during gameplay/pause). In the Frontend before any level loads, pages are
+    // still empty and will pick up the updated filter lazily on level load.
+    if (!RenderStates_OK)
+        return;
+    RenderStates_OK = false;
+    POLY_init_render_states();
+}
+
 // uc_orig: POLY_init_texture_flags (fallen/DDEngine/Source/polyrenderstate.cpp)
 void POLY_init_texture_flags(void)
 {
