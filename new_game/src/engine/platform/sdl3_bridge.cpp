@@ -973,6 +973,8 @@ static uint8_t sdl_to_game_scancode(SDL_Scancode sc)
     // Row 4: Shift, ZXCV...
     case SDL_SCANCODE_LSHIFT:
         return 0x2a;
+    case SDL_SCANCODE_NONUSBACKSLASH:
+        return 0x56; // ISO <>| key (DirectInput DIK_OEM_102)
     case SDL_SCANCODE_Z:
         return 0x2c;
     case SDL_SCANCODE_X:
@@ -1139,9 +1141,10 @@ bool sdl3_poll_events()
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP: {
             bool down = (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
-            // Translate SDL raw button codes (LEFT=1, MIDDLE=2, RIGHT=3) into
-            // the MBTN_* scheme (LEFT=0, MIDDLE=1, RIGHT=2) shared with
-            // input_codes.h and the input_frame mouse-button API.
+            // Translate SDL raw button codes (LEFT=1, MIDDLE=2, RIGHT=3, X1=4,
+            // X2=5) into the MBTN_* scheme (LEFT=0, MIDDLE=1, RIGHT=2, X1=3,
+            // X2=4) shared with input_codes.h and the input_frame mouse-button
+            // API.
             int btn = -1;
             if (e.button.button == SDL_BUTTON_LEFT)
                 btn = 0;
@@ -1149,6 +1152,10 @@ bool sdl3_poll_events()
                 btn = 1;
             if (e.button.button == SDL_BUTTON_RIGHT)
                 btn = 2;
+            if (e.button.button == SDL_BUTTON_X1)
+                btn = 3;
+            if (e.button.button == SDL_BUTTON_X2)
+                btn = 4;
             if (btn >= 0 && s_callbacks.on_mouse_button)
                 s_callbacks.on_mouse_button(btn, down, (int)e.button.x, (int)e.button.y);
             break;

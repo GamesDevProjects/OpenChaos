@@ -54,6 +54,7 @@
 #include "game/action_map/act_bangunsnotgames.h" // ACT_BANG_*
 #include "game/action_map/act_foot.h" // ACT_FOOT_*
 #include "game/action_map/act_car.h" // ACT_CAR_*
+#include "keybinds/keybinds.h" // KEYBINDS_* (rebindable weapon hotkeys & Next Weapon)
 #include "engine/input/input_frame.h"
 #include "game/game_globals.h" // g_frame_dt_ms (wall-clock per-render-frame delta)
 
@@ -1888,20 +1889,20 @@ void process_controls(void)
             if (input_btn_just_released(ACT_FOOT_INVENTORY_GBTN) && !s_r3_scroll_used)
                 weapon_select_algorithm(darci, the_player);
 
-            // Keyboard direct select (1-4) + backtick (`) melee toggle.
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_PISTOL_KKEY))
+            // KBM direct weapon select (default 1-4) + melee/holster toggle (default `).
+            if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_PISTOL))
                 controls_equip(darci, the_player, SPECIAL_GUN);
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_AK47_KKEY))
+            if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_M16))
                 controls_equip(darci, the_player, SPECIAL_AK47);
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_SHOTGUN_KKEY))
+            if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_SHOTGUN))
                 controls_equip(darci, the_player, SPECIAL_SHOTGUN);
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_GRENADE_KKEY))
+            if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_GRENADE))
                 controls_equip(darci, the_player, SPECIAL_GRENADE);
-            if (input_key_just_pressed(ACT_FOOT_WEAPON_MELEE_KKEY))
+            if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_MELEE))
                 controls_dpad_select_melee(darci, the_player);
 
-            // Middle mouse = weapon-select algorithm (KBM counterpart of R3).
-            if (input_mouse_btn_just_pressed(ACT_FOOT_WEAPON_SELECT_MBTN))
+            // Next Weapon (default MMB, rebindable to any key or mouse button).
+            if (KEYBINDS_modern_just_pressed(KB_MOD_FOOT_WEAPON_NEXT))
                 weapon_select_algorithm(darci, the_player);
 
             // Mouse wheel = scroll inventory. Wheel up (dy>0) = previous,
@@ -1913,9 +1914,9 @@ void process_controls(void)
                     weapon_scroll(darci, the_player, d);
             }
 
-            // Keep the popup open as long as R3 (or middle mouse) is held — the
-            // wheel stays up while browsing, then lingers normally after release.
-            if (r3_held || input_mouse_btn_held(ACT_FOOT_WEAPON_SELECT_MBTN))
+            // Keep the popup open as long as R3 (or Next Weapon KBM bind) is held —
+            // the wheel stays up while browsing, then lingers normally after release.
+            if (r3_held || KEYBINDS_modern_held(KB_MOD_FOOT_WEAPON_NEXT))
                 CONTROLS_inventory_mode = 3000;
 
             if (CONTROLS_inventory_mode) {

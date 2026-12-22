@@ -75,14 +75,13 @@ UBYTE s_btns_prev[INPUT_BTN_COUNT];
 UBYTE s_btns_press_pending[INPUT_BTN_COUNT];
 
 // Mouse button state — event-driven (like keyboard) since SDL emits
-// per-event. INPUT_MBTN_COUNT = 3 (LEFT / MIDDLE / RIGHT). Mirrors the
-// keyboard state machine: event_held set by SDL down/up hooks; curr/prev
-// snapshot at frame start; press_pending sticky-latched on rising edge;
-// pressed_during_frame catches same-frame press+release. The wait-for-
-// release gate (s_mbtns_consume_until_released) ensures a button held
-// across a UI transition doesn't fire as a fresh action in the first
+// per-event. INPUT_MBTN_COUNT = 5 (LEFT / MIDDLE / RIGHT / X1 / X2), defined
+// in input_frame.h. Mirrors the keyboard state machine: event_held set by SDL
+// down/up hooks; curr/prev snapshot at frame start; press_pending sticky-
+// latched on rising edge; pressed_during_frame catches same-frame press+release.
+// The wait-for-release gate (s_mbtns_consume_until_released) ensures a button
+// held across a UI transition doesn't fire as a fresh action in the first
 // post-transition gameplay tick — same semantic as the keyboard gate.
-constexpr SLONG INPUT_MBTN_COUNT = 3;
 UBYTE s_mbtns_curr[INPUT_MBTN_COUNT];
 UBYTE s_mbtns_prev[INPUT_MBTN_COUNT];
 UBYTE s_mbtns_event_held[INPUT_MBTN_COUNT];
@@ -537,6 +536,16 @@ bool input_mouse_btn_press_pending(SLONG mbtn_idx)
 void input_mouse_btn_consume(SLONG mbtn_idx)
 {
     if (mbtn_in_range(mbtn_idx)) {
+        s_mbtns_press_pending[mbtn_idx] = 0;
+    }
+}
+
+void input_mouse_btn_force_release(SLONG mbtn_idx)
+{
+    if (mbtn_in_range(mbtn_idx)) {
+        s_mbtns_curr[mbtn_idx] = 0;
+        s_mbtns_event_held[mbtn_idx] = 0;
+        s_mbtns_pressed_during_frame[mbtn_idx] = 0;
         s_mbtns_press_pending[mbtn_idx] = 0;
     }
 }

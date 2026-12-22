@@ -5,6 +5,7 @@
 #include "game/input_actions_globals.h"
 #include "game/action_map/act_foot.h" // ACT_FOOT_*
 #include "game/action_map/act_car.h" // ACT_CAR_*
+#include "keybinds/keybinds.h" // KEYBINDS_* (rebindable KBM bindings)
 #include "engine/debug/input_debug/input_debug.h"
 #include "engine/platform/sdl3_bridge.h"
 #include "engine/io/env.h"
@@ -3879,9 +3880,9 @@ ULONG apply_button_input_car(Thing* p_furn, ULONG input)
     // digital fallback. This keeps the wheel centring at one consistent rate
     // whether gassing or coasting (the old digital ">>1" path only ran while
     // coasting, so the wheel lingered far longer on a coast-release than on a
-    // gas-release — felt like the car kept turning after letting go). KBM packs
-    // a centred stick baseline when no WASD is held, so GET_JOYX reads 0 there;
-    // the gamepad reads its stick; AI steers via pcom, not through here.
+    // gas-release — felt like the car kept turning after letting go). KBM reads
+    // its decoupled In-Vehicle Steer Left/Right bindings via KEYBINDS_*; the
+    // gamepad reads its left stick via input_virtual_axis(); AI steers via pcom.
     //
     // The accumulator eases toward the input at a constant rate (the original
     // damping). Speed-sensitive steering caps/rates were tried here but made the
@@ -3889,9 +3890,58 @@ ULONG apply_button_input_car(Thing* p_furn, ULONG input)
     static SWORD wCurrentSteering = 0;
 #define STEERING_MAX_DELTA 30
 
-    SWORD wSteering = input_virtual_axis(input, ACT_CAR_STEER_VAXIS);
-    if ((input & (INPUT_MASK_LEFT | INPUT_MASK_RIGHT)) == 0) {
-        wSteering = 0;
+    const bool kbm_active = (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE);
+    const bool gameplay = input_gameplay_enabled();
+
+    bool ctl_accel;
+    bool ctl_brake;
+    bool ctl_reverse;
+    if (kbm_active) {
+        // Read Accelerate / Reverse / Brake DIRECTLY via KEYBINDS_modern_held
+        // as independent vehicle bindings (defaults: W / S / Space; decoupled
+        // from on-foot WASD so holding both gas and reverse never cancels on a
+        // shared axis). Gated by input_gameplay_enabled so the F1 debug
+        // modifier suppresses driving.
+        ctl_accel = gameplay && KEYBINDS_modern_held(KB_MOD_CAR_ACCEL);
+        ctl_reverse = gameplay && KEYBINDS_modern_held(KB_MOD_CAR_REVERSE);
+        ctl_brake = gameplay && KEYBINDS_modern_held(KB_MOD_CAR_BRAKE);
+    } else {
+        // Triggers/bumpers read as digital bits here. Analog trigger position
+        // (for proportional gas) is read separately in vehicle.cpp.
+        // Left stick is STEERING ONLY (X axis); stick Y is intentionally
+        // ignored for gas/brake — the previous stick-Y mapping auto-braked
+        // mid-corner on slight pull-back / drift ("car brakes by itself").
+        ctl_accel = input_btn_held(ACT_CAR_ACCEL_GBTN); // R2
+        ctl_brake = input_btn_held(ACT_CAR_BRAKE_GBTN); // L1
+        ctl_reverse = input_btn_held(ACT_CAR_REVERSE_GBTN); // L2
+    }
+
+    SWORD wSteering = 0;
+    if (kbm_active) {
+        // Decoupled KBM vehicle steering: read the In-Vehicle Steer Left/Right
+        // bindings directly so rebinding on-foot strafe does not affect driving
+        // (and vice versa). Preserves the exact effective steering amplitudes
+        // from the legacy WASD unit-circle stick emulation decoded via
+        // input_virtual_axis():
+        //   - Coasting (or accel+reverse cancelling Y): -128 / +126
+        //   - Holding Accelerate or Reverse (single Y axis): -92 / +90
+        //     (from (32768 +/- 23170) >> 9 -> 18 / 109 -> * 2 - 128)
+        constexpr SWORD KBM_CAR_STEER_LEFT_FULL = -128;
+        constexpr SWORD KBM_CAR_STEER_RIGHT_FULL = 126;
+        constexpr SWORD KBM_CAR_STEER_LEFT_DIAG = -92;
+        constexpr SWORD KBM_CAR_STEER_RIGHT_DIAG = 90;
+        const bool steer_left = gameplay && KEYBINDS_modern_held(KB_MOD_CAR_STEER_LEFT);
+        const bool steer_right = gameplay && KEYBINDS_modern_held(KB_MOD_CAR_STEER_RIGHT);
+        const bool single_pedal = (ctl_accel != ctl_reverse);
+        if (steer_left && !steer_right)
+            wSteering = single_pedal ? KBM_CAR_STEER_LEFT_DIAG : KBM_CAR_STEER_LEFT_FULL;
+        else if (steer_right && !steer_left)
+            wSteering = single_pedal ? KBM_CAR_STEER_RIGHT_DIAG : KBM_CAR_STEER_RIGHT_FULL;
+    } else {
+        wSteering = input_virtual_axis(input, ACT_CAR_STEER_VAXIS);
+        if ((input & (INPUT_MASK_LEFT | INPUT_MASK_RIGHT)) == 0) {
+            wSteering = 0;
+        }
     }
 
     if (wCurrentSteering > wSteering) {
@@ -3909,9 +3959,10 @@ ULONG apply_button_input_car(Thing* p_furn, ULONG input)
     veh->DControl = 0;
 
     // Three independent in-car controls — gas, brake, reverse:
-    //   Keyboard: W=gas, Space=brake, S=reverse, A/D=steer, E=siren.
-    //   Gamepad:  R2=gas, L1=brake, L2=reverse, stick X=steer (Y ignored),
-    //             Triangle=siren.
+    //   KBM (defaults): W=gas, Space=brake, S=reverse, A/D=steer, E=siren
+    //                   (all rebindable via KEYBINDS_*).
+    //   Gamepad:        R2=gas, L1=brake, L2=reverse, stick X=steer (Y ignored),
+    //                   Triangle=siren.
     //
     // VEH_FASTER: always-on, unconditionally, no input gating. The flag
     // historically had keyboard and gamepad binding chords to toggle it,
@@ -3921,32 +3972,6 @@ ULONG apply_button_input_car(Thing* p_furn, ULONG input)
     // every tick. If a future audit of vehicle.cpp shows the flag actually
     // does something undesirable when always-on, gate it here.
     veh->DControl |= VEH_FASTER;
-
-    bool ctl_accel;
-    bool ctl_brake;
-    bool ctl_reverse;
-    if (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE) {
-        // Read W / S / Space DIRECTLY as independent gas / reverse / brake
-        // keys. We must NOT go through the WASD analog-stick bits here: W and
-        // S are opposite ends of the same stick Y axis, so holding BOTH cancels
-        // to centre (neither FORWARDS nor BACKWARDS) — which made W+S do
-        // nothing instead of reversing. Steering (A/D) still rides the stick X
-        // axis read at the top of this function. Gated by input_gameplay_enabled
-        // so the F1 debug modifier suppresses driving, same as the stick path.
-        const bool gameplay = input_gameplay_enabled();
-        ctl_accel = gameplay && input_key_held(ACT_CAR_ACCEL_KKEY); // W
-        ctl_reverse = gameplay && input_key_held(ACT_CAR_REVERSE_KKEY); // S
-        ctl_brake = gameplay && input_key_held(ACT_CAR_BRAKE_KKEY); // Space
-    } else {
-        // Triggers/bumpers read as digital bits here. Analog trigger position
-        // (for proportional gas) is read separately in vehicle.cpp.
-        // Left stick is STEERING ONLY (X axis); stick Y is intentionally
-        // ignored for gas/brake — the previous stick-Y mapping auto-braked
-        // mid-corner on slight pull-back / drift ("car brakes by itself").
-        ctl_accel = input_btn_held(ACT_CAR_ACCEL_GBTN); // R2
-        ctl_brake = input_btn_held(ACT_CAR_BRAKE_GBTN); // L1
-        ctl_reverse = input_btn_held(ACT_CAR_REVERSE_GBTN); // L2
-    }
 
     // Set every held control; pedals() resolves the priority brake > reverse
     // > gas. Setting all bits (rather than an else-if chain) is what makes
@@ -3980,12 +4005,12 @@ ULONG apply_button_input_car(Thing* p_furn, ULONG input)
     // on foot is currently unbound, but the press_pending flag is still set
     // by the input layer whenever it's physically pressed.
     {
-        // Suppress KB siren read when F1 debug modifier is held (gameplay-
+        // Suppress KBM siren read when F1 debug modifier is held (gameplay-
         // input gate). Gamepad siren read stays unconditional — F1 is a
         // keyboard concept.
-        const bool kb_siren = input_gameplay_enabled() && input_key_press_pending(ACT_CAR_SIREN_KKEY);
+        const bool kb_siren = input_gameplay_enabled() && KEYBINDS_modern_press_pending(KB_MOD_CAR_SIREN);
         const bool pad_siren = input_btn_press_pending(ACT_CAR_SIREN_GBTN);
-        input_key_consume(ACT_CAR_SIREN_KKEY);
+        KEYBINDS_modern_consume(KB_MOD_CAR_SIREN);
         input_btn_consume(ACT_CAR_SIREN_GBTN);
         if (kb_siren || pad_siren) {
             veh->DControl |= VEH_SIREN;
@@ -4420,10 +4445,10 @@ ULONG get_hardware_input(UWORD type)
         // analog bits). Pragmatic: a player using both at once isn't a
         // realistic case to optimize for; the simpler "last writer wins"
         // rule avoids cross-source blending edge cases.
-        const bool kb_fwd = input_key_held(ACT_FOOT_MOVE_FORWARD_KKEY);
-        const bool kb_back = input_key_held(ACT_FOOT_MOVE_BACKWARD_KKEY);
-        const bool kb_left = input_key_held(ACT_FOOT_MOVE_LEFT_KKEY);
-        const bool kb_right = input_key_held(ACT_FOOT_MOVE_RIGHT_KKEY);
+        const bool kb_fwd = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_FORWARD);
+        const bool kb_back = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_BACKWARD);
+        const bool kb_left = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_LEFT);
+        const bool kb_right = KEYBINDS_modern_held(KB_MOD_FOOT_MOVE_RIGHT);
 
         if (kb_fwd || kb_back || kb_left || kb_right) {
             // Signed direction along each axis.
@@ -4506,7 +4531,7 @@ ULONG get_hardware_input(UWORD type)
         // offset; only the 8-way direction and "anything held" matter to the
         // machine, so a fixed full deflection per held axis is fine.
         if (active_input_device == INPUT_DEVICE_KEYBOARD_MOUSE) {
-            const bool ctrl_engaged = input_key_held(ACT_FOOT_TACTICAL_MODE_KKEY);
+            const bool ctrl_engaged = KEYBINDS_modern_held(KB_MOD_FOOT_TACTICAL);
             const SLONG kb_vx = (kb_right ? 1 : 0) - (kb_left ? 1 : 0);
             const SLONG kb_vy = (kb_back ? 1 : 0) - (kb_fwd ? 1 : 0);
             constexpr SLONG KB_DEFLECTION = 32768; // full per-axis (well past deadzone)
@@ -4515,12 +4540,12 @@ ULONG get_hardware_input(UWORD type)
             const bool stick_in_deadzone = (kb_vx == 0 && kb_vy == 0);
             process_l2_tactical(ctrl_engaged, dx_c, dy_c, stick_in_deadzone, NET_PERSON(0));
 
-            // Zoom / back-walk modifier on KBM = E key (ACT_FOOT_AIM_KKEY): held
-            // from a standstill = zoom (mouse rotates), held + WASD = back-walk.
-            // The keyboard counterpart of the gamepad's L1. Gated by
+            // Zoom / back-walk modifier on KBM (default E): held from a
+            // standstill = zoom (mouse rotates), held + movement = back-walk.
+            // The KBM counterpart of the gamepad's L1. Gated by
             // input_gameplay_enabled() so F1-debug suppresses it (matches the
             // first-person zoom pose gate).
-            const bool e_held = input_gameplay_enabled() && input_key_held(ACT_FOOT_AIM_KKEY);
+            const bool e_held = input_gameplay_enabled() && KEYBINDS_modern_held(KB_MOD_FOOT_AIM);
             process_zoomwalk(e_held, dx_c, dy_c, stick_in_deadzone, NET_PERSON(0));
         }
 
@@ -4554,26 +4579,25 @@ ULONG get_hardware_input(UWORD type)
         if (input_key_held(ACT_FOOT_INVENTORY_KKEY))
             input |= INPUT_MASK_SELECT;
 
-        if (input_key_held(ACT_FOOT_JUMP_KKEY))
+        if (KEYBINDS_modern_held(KB_MOD_FOOT_JUMP))
             input |= INPUT_MASK_JUMP;
 
-        // LMB = punch (R2-trigger equivalent), RMB = kick (R1 equivalent).
-        // Digital reads: trigger-pull strength is not modeled on mouse —
+        // Punch / Kick (default LMB / RMB, rebindable to any key or mouse button).
+        // Digital reads: trigger-pull strength is not modeled on KBM —
         // weapon_feel_evaluate_fire is bypassed on this path (same as the
         // historical keyboard Z punch behavior). For melee that's fine;
         // for gun fire the weapon's own cyclic-rate gating applies.
-        if (input_mouse_btn_held(ACT_FOOT_PUNCH_MBTN))
+        if (KEYBINDS_modern_held(KB_MOD_FOOT_PUNCH))
             input |= INPUT_MASK_PUNCH;
-        if (input_mouse_btn_held(ACT_FOOT_KICK_MBTN))
+        if (KEYBINDS_modern_held(KB_MOD_FOOT_KICK))
             input |= INPUT_MASK_KICK;
 
-        // F = USE (interaction multitool), Shift = SPRINT (hold while running),
-        // C = STEALTH (hold to crouch). See act_foot.h.
-        if (input_key_held(ACT_FOOT_USE_KKEY))
+        // Use / Interact (default F), Sprint (default L-Shift), Stealth (default C).
+        if (KEYBINDS_modern_held(KB_MOD_FOOT_USE))
             input |= INPUT_MASK_ACTION;
-        if (input_key_held(ACT_FOOT_SPRINT_KKEY))
+        if (KEYBINDS_modern_held(KB_MOD_FOOT_SPRINT))
             input |= INPUT_MASK_SPRINT;
-        if (input_key_held(ACT_FOOT_STEALTH_KKEY))
+        if (KEYBINDS_modern_held(KB_MOD_FOOT_STEALTH))
             input |= INPUT_MASK_STEALTH;
     }
 
@@ -4981,7 +5005,7 @@ void process_hardware_level_input_for_player(Thing* p_player)
                 // every physical press. apply_button_input_car is the only
                 // consumer of these flags — without this drain, the flag
                 // would sit set indefinitely from any outside press.
-                input_key_consume(ACT_CAR_SIREN_KKEY);
+                KEYBINDS_modern_consume(KB_MOD_CAR_SIREN);
                 input_btn_consume(ACT_CAR_SIREN_GBTN);
             }
             {

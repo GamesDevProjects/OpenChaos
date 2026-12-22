@@ -113,6 +113,8 @@ const char* key_name(UBYTE sc)
         return "L-Shift";
     case KKEY_BACKSLASH:
         return "\\";
+    case KKEY_NONUSBACKSLASH:
+        return "<>";
     case KKEY_Z:
         return "Z";
     case KKEY_X:

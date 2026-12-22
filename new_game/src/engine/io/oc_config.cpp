@@ -5,11 +5,13 @@
 #include "engine/io/oc_config.h"
 #include "engine/io/env.h" // INI_get_string (for config.ini migration)
 #include "engine/io/user_data.h" // user data folder (config lives there)
+#include "keybinds/keybinds.h" // default Modern/Classic keybind tables (single source of truth)
 
 #include <nlohmann/json.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -85,6 +87,25 @@ static void build_defaults_and_migrate(const char* ini_path)
         { "textures", { { "tga_overrides_clump_for_levels", true }, { "tga_overrides_clump_for_engine_assets", false } } }
     };
 
+    // Control scheme and default KBM bindings (populated from keybinds_core.cpp
+    // so defaults have a single source of truth).
+    g_config["controls"] = { { "scheme", "modern" } };
+    {
+        json modern_binds = json::object();
+        for (int i = 0; i < KB_MOD_COUNT; ++i) {
+            const ModernAction act = static_cast<ModernAction>(i);
+            modern_binds[KEYBINDS_modern_info(act).config_key] = KEYBINDS_bind_to_token(KEYBINDS_get_modern_default(act));
+        }
+        g_config["keybinds_modern"] = std::move(modern_binds);
+
+        json classic_binds = json::object();
+        for (int i = 0; i < KB_CLS_COUNT; ++i) {
+            const ClassicAction act = static_cast<ClassicAction>(i);
+            classic_binds[KEYBINDS_classic_info(act).config_key] = KEYBINDS_bind_to_token(KEYBINDS_get_classic_default(act));
+        }
+        g_config["keybinds_classic"] = std::move(classic_binds);
+    }
+
     // --- config.ini auto-import: TEMPORARILY DISABLED ---------------------
     // We used to seed first-run config.json from the original game's config.ini
     // (audio levels, render detail flags, etc). Disabled for now: our settings
@@ -141,9 +162,9 @@ static void build_defaults_and_migrate(const char* ini_path)
     // // [Movie]
     // try_ini_bool("movie", "play_movie", "Movie", "play_movie");
 
-    // [Keyboard] intentionally NOT migrated — custom key rebinding was removed;
-    // keyboard bindings are hardcoded in the action map (act_*.h). [Joypad] is
-    // likewise not migrated (old DirectInput indices don't map to SDL3).
+    // Legacy DirectInput [Keyboard] / [Joypad] INI sections are intentionally
+    // not migrated (old DirectInput codes don't map cleanly to SDL3); KBM
+    // bindings live in "controls", "keybinds_modern", and "keybinds_classic".
 }
 
 // Known boolean fields: normalized from legacy integer 0/1 on load and always
@@ -307,7 +328,7 @@ std::string OC_CONFIG_get_string(const char* section, const char* key, const cha
 {
     std::string sec = to_lower(section);
     auto it = g_config.find(sec);
-    if (it != g_config.end()) {
+    if (it != g_config.end() && it->is_object()) {
         auto jt = it->find(key);
         if (jt != it->end()) {
             if (jt->is_string())
@@ -361,6 +382,8 @@ void OC_CONFIG_set_float(const char* section, const char* key, float value)
 void OC_CONFIG_set_string(const char* section, const char* key, const char* value)
 {
     std::string sec = to_lower(section);
+    if (!g_config.contains(sec) || !g_config[sec].is_object())
+        g_config[sec] = json::object();
     g_config[sec][key] = value;
     config_save();
 }

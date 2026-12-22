@@ -16,14 +16,15 @@ bar under them, in both the FONT2D and the menu atlas. In game the text reads
   - no index at all: a string the table does not reach.
 N is the 0-based data row of strings.tsv; it sits on file line N + 3, the line
 number the game's "table row" log messages use. Each line of a value, and each
-part of a '|'-separated conversation, gets the index; |N tokens are kept. The mod covers every key the script can find: all lang lines but the
-language name, every mission title and briefing in urban.sty, every message of
-every level in levels/, every numbered line of the text/*.txt message files
-(not the other languages' citsez_*.txt), and OpenChaos's own strings, the quick
-save messages included. A value that would break a loader limit with the index
-is written without it, so the row still applies; the script prints how many
-and names each. With the retail data that is one row: a developer test message
-in levels/wibble.ucm, over the message line limit even in English, so the game
+part of a '|'-separated conversation, gets the index; |N tokens are kept. The
+mod covers every key the script can find: all lang lines but the language name,
+every mission title and briefing in urban.sty, every message of every level in
+levels/, every numbered line of the text/*.txt message files (not the other
+languages' citsez_*.txt), and OpenChaos's own strings, the quick save messages
+included. A value that would break a loader limit with the index is written
+without it, so the row still applies; the script prints how many and names
+each. With the retail data that is one row: a developer test message in
+levels/wibble.ucm, over the message line limit even in English, so the game
 keeps its English text. The loader refuses a '%' in UI strings and messages, so
 there the value has '@' in place of each '%' (the key keeps its '%'). Apart
 from the two quotes and that stand-in every byte stays as in the English data.
@@ -112,6 +113,8 @@ ACHIEVEMENTS_CATALOG_SOURCE = ACHIEVEMENTS_DIR / "achievements_catalog.cpp"
 ACHIEVEMENTS_UI_SOURCE = ACHIEVEMENTS_DIR / "achievements_ui.cpp"
 SETTINGS_DIR = REPO / "new_game" / "src" / "settings"
 SETTINGS_SOURCES = [SETTINGS_DIR / "settings_ui.cpp", SETTINGS_DIR / "settings_core.cpp"]
+KEYBINDS_DIR = REPO / "new_game" / "src" / "keybinds"
+KEYBINDS_SOURCES = [KEYBINDS_DIR / "keybinds_core.cpp"]
 
 # Lang ids translated by the test mod (main menu, options, |N prompts, and the
 # pause menu's quick save items with their confirm dialog).
@@ -681,12 +684,12 @@ def read_achievement_strings():
     return out
 
 
-def read_settings_strings():
-    """Settings UI labels, hints, and modal copy routed through LOC_own*."""
+def read_loc_own_strings(sources):
+    """Extract static string literals routed through LOC_own* from C++ sources."""
     out = []
     seen = set()
 
-    for src in SETTINGS_SOURCES:
+    for src in sources:
         if src.is_file():
             text = src.read_text(encoding="utf-8")
             for m in re.finditer(r'LOC_own(?:_menu|_message)?\(\s*"((?:[^"\\]|\\.)*)"\s*\)', text):
@@ -696,6 +699,16 @@ def read_settings_strings():
                     out.append(s)
 
     return out
+
+
+def read_settings_strings():
+    """Settings UI labels, hints, and modal copy routed through LOC_own*."""
+    return read_loc_own_strings(SETTINGS_SOURCES)
+
+
+def read_keybinds_strings():
+    """Keybinds action labels, hints, and section headers routed through LOC_own*."""
+    return read_loc_own_strings(KEYBINDS_SOURCES)
 
 
 def index_prefix(n):
@@ -827,7 +840,7 @@ def build_index_rows(game):
         named = message_files.get(citsez.rpartition("/")[2].lower(), [])
         level_messages.append((own, own + named + shared))
 
-    for text in OWN_STRINGS + read_achievement_strings() + read_settings_strings():
+    for text in OWN_STRINGS + read_achievement_strings() + read_settings_strings() + read_keybinds_strings():
         add(text.encode("utf-8"), "own", "OpenChaos")  # the bytes of the compiled literal
     for text in SAVES_STRINGS:
         add(text.encode("ascii"), "own", "OpenChaos", "saves")

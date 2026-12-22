@@ -112,6 +112,8 @@
 #define KKEY_LEFT_SHIFT 0x2a
 // uc_orig: KB_BACKSLASH (MFStdLib/Headers/StdKeybd.h)
 #define KKEY_BACKSLASH 0x2b
+// ISO <>| key between Left Shift and Z (DirectInput DIK_OEM_102).
+#define KKEY_NONUSBACKSLASH 0x56
 // uc_orig: KB_Z (MFStdLib/Headers/StdKeybd.h)
 #define KKEY_Z 0x2c
 // uc_orig: KB_X (MFStdLib/Headers/StdKeybd.h)
@@ -235,15 +237,18 @@
 
 // =============================================================================
 // MBTN_* — Mouse buttons. Normalized 0-indexed in source-of-truth order
-// LEFT / MIDDLE / RIGHT (spatial). SDL3 raw button codes (SDL_BUTTON_LEFT=1,
-// MIDDLE=2, RIGHT=3) are translated in sdl3_bridge to this scheme before
-// reaching input_frame. Used by input_mouse_btn_held() and friends, plus the
-// gameplay-side mouse-button action constants (ACT_FOOT_PUNCH_MBTN etc.).
+// LEFT / MIDDLE / RIGHT (spatial), followed by side buttons X1 (Mouse 4 / Back)
+// and X2 (Mouse 5 / Forward). SDL3 raw button codes (SDL_BUTTON_LEFT=1,
+// MIDDLE=2, RIGHT=3, X1=4, X2=5) are translated in sdl3_bridge to this scheme
+// before reaching input_frame. Used by input_mouse_btn_held() and friends, plus
+// the gameplay-side mouse-button bindings (ACT_FOOT_PUNCH_MBTN, src/keybinds/).
 // =============================================================================
 
 #define MBTN_LEFT 0
 #define MBTN_MIDDLE 1
 #define MBTN_RIGHT 2
+#define MBTN_X1 3
+#define MBTN_X2 4
 
 // =============================================================================
 // MAXIS_* — Mouse motion axes. Source vocabulary for the two axes returned by
