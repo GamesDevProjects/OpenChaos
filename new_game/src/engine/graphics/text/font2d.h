@@ -37,11 +37,6 @@ void FONT2D_build_alt_atlas(SLONG alt_texture_slot);
 // uc_orig: FONT2D_GetLetterWidth (fallen/DDEngine/Headers/font2d.h)
 SLONG FONT2D_GetLetterWidth(CBYTE chr);
 
-// Pixel width of a character in the alternate (English replacement) font — used
-// to lay out text drawn through POLY_PAGE_FONT2D_ALT so advance/wrap match.
-// OpenChaos addition (see FONT2D_build_alt_atlas).
-SLONG FONT2D_GetLetterWidthAlt(CBYTE chr);
-
 // Draws a single character at (x,y). Returns pixel advance width.
 // uc_orig: FONT2D_DrawLetter (fallen/DDEngine/Headers/font2d.h)
 SLONG FONT2D_DrawLetter(CBYTE chr, SLONG x, SLONG y, ULONG rgb = 0xffffff, SLONG scale = 256, SLONG page = POLY_PAGE_FONT2D, SWORD fade = 0);

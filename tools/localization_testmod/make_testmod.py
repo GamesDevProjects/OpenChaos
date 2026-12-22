@@ -16,8 +16,7 @@ bar under them, in both the FONT2D and the menu atlas. In game the text reads
   - no index at all: a string the table does not reach.
 N is the 0-based data row of strings.tsv; it sits on file line N + 3, the line
 number the game's "table row" log messages use. Each line of a value, and each
-part of a '|'-separated conversation, gets the index; |N and {glyph} tokens are
-kept. The mod covers every key the script can find: all lang lines but the
+part of a '|'-separated conversation, gets the index; |N tokens are kept. The mod covers every key the script can find: all lang lines but the
 language name, every mission title and briefing in urban.sty, every message of
 every level in levels/, every numbered line of the text/*.txt message files
 (not the other languages' citsez_*.txt), and OpenChaos's own strings, the quick
@@ -46,8 +45,7 @@ Rows written by --mode font (keys taken from the game data):
   sty   title and briefing of the chosen missions (briefing becomes 2 lines)
   ucm   every dialogue/message record of the chosen levels ('|' separators kept)
   txt   every citizen line of text/citsez.txt and of the levels' own citizen files
-  own   strings OpenChaos itself added: the pause menu's Help item, the help topic
-        titles, one help line with its {glyph} token, the Options menu's Language
+  own   strings OpenChaos itself added: the Options menu's Language
         item and restart note, and every message of the in-mission quick save
         (keys are in OWN_STRINGS and SAVES_STRINGS below, not game data)
 
@@ -109,10 +107,6 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 XLAT_HEADER = REPO / "new_game" / "src" / "assets" / "xlat_str.h"
 FONT8X8_SOURCE = REPO / "new_game" / "src" / "game" / "missing_resources.cpp"
-# The help screens' topic titles and per-device bodies (OpenChaos's own text).
-HELP_DIR = REPO / "new_game" / "src" / "ui" / "menus"
-HELP_TOPICS_SOURCE = HELP_DIR / "help_content.cpp"
-HELP_BODY_SOURCES = ["help_content_common.h", "help_content_kbm.cpp", "help_content_xbox.cpp", "help_content_ps.cpp"]
 ACHIEVEMENTS_DIR = REPO / "new_game" / "src" / "achievements"
 ACHIEVEMENTS_CATALOG_SOURCE = ACHIEVEMENTS_DIR / "achievements_catalog.cpp"
 ACHIEVEMENTS_UI_SOURCE = ACHIEVEMENTS_DIR / "achievements_ui.cpp"
@@ -131,10 +125,9 @@ LANG_IDS = [
 DEFAULT_LEVELS = "Assault1.ucm,FTutor1.ucm,police1.ucm"
 
 # Strings OpenChaos itself added. These are not game data, so they are spelled
-# out here. The help line has a {glyph} token, which its value has to keep.
+# out here.
 OWN_STRINGS = [
-    "Help", "CONTROLS", "MOVEMENT", "COMBAT", "WEAPONS", "DRIVING", "OTHER",
-    "{kb_space} - Jump.", "Language", "Restart to apply", "Apply and restart",
+    "Language", "Restart to apply", "Apply and restart",
     "Page", "Bonus mission unlocked!",
 ]
 
@@ -375,12 +368,12 @@ def filler(tag, english_len, cap):
 
 
 def make_value(tag, raw, cap):
-    """Replaces every text piece between '|N' tokens / '|' separators / CRs / {glyphs}."""
+    """Replaces every text piece between '|N' tokens / '|' separators / CRs."""
     text = raw.decode("cp1252", errors="replace")
-    parts = re.split(r"(\|\d*|\r|\{\w+\})", text)
+    parts = re.split(r"(\|\d*|\r)", text)
     out = []
     for p in parts:
-        if re.fullmatch(r"\|\d*|\r|\{\w+\}", p) or p == "":
+        if re.fullmatch(r"\|\d*|\r", p) or p == "":
             out.append(p)
         else:
             # keep the spaces around tokens so "Press |16 to ..." stays readable
@@ -653,41 +646,11 @@ def write_mod(folder, display_name, rows, table_name="strings.tsv", extras=None,
             f.write("%s\t%s\t%s\n" % (key, value, ctx))
 
 
-# C source tokens: a string literal, a comment, an identifier, or any other character.
-C_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|//[^\n]*|/\*.*?\*/|([A-Za-z_]\w*)|(.)', re.S)
 C_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "'": "'"}
 
 
 def c_unescape(text):
     return re.sub(r"\\(.)", lambda m: C_ESCAPES.get(m.group(1), m.group(1)), text)
-
-
-def read_help_strings():
-    """The help topic titles, then every line of every help body, as the game looks
-    them up. Bodies are C string literals and #define'd fragments concatenated."""
-    # Topics without bodies (nullptr) are developer tools, not drawn in normal play.
-    titles = re.findall(r'\{\s*"((?:[^"\\]|\\.)*)"\s*,(?!\s*nullptr)', HELP_TOPICS_SOURCE.read_text(encoding="utf-8"))
-    macros = {}
-    lines = []
-    for name in HELP_BODY_SOURCES:
-        text = (HELP_DIR / name).read_text(encoding="utf-8")
-        for m in re.finditer(r'#define\s+(\w+)\s*\\?\s*((?:"(?:[^"\\]|\\.)*"\s*)+)', text):
-            macros[m.group(1)] = "".join(c_unescape(x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(2)))
-        body = None
-        for tok in C_TOKEN.finditer(text):
-            literal, ident, other = tok.group(1), tok.group(2), tok.group(3)
-            if body is None:
-                if other == "=":
-                    body = []
-                continue
-            if literal is not None:
-                body.append(c_unescape(literal))
-            elif ident in macros:
-                body.append(macros[ident])
-            elif other == ";":
-                lines += [l for l in "".join(body).split("\n") if l]
-                body = None
-    return [c_unescape(t) for t in titles] + lines
 
 
 def read_achievement_strings():
@@ -864,7 +827,7 @@ def build_index_rows(game):
         named = message_files.get(citsez.rpartition("/")[2].lower(), [])
         level_messages.append((own, own + named + shared))
 
-    for text in OWN_STRINGS + read_help_strings() + read_achievement_strings() + read_settings_strings():
+    for text in OWN_STRINGS + read_achievement_strings() + read_settings_strings():
         add(text.encode("utf-8"), "own", "OpenChaos")  # the bytes of the compiled literal
     for text in SAVES_STRINGS:
         add(text.encode("ascii"), "own", "OpenChaos", "saves")

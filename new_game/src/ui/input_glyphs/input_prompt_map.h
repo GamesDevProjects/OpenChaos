@@ -1,11 +1,9 @@
 #ifndef UI_INPUT_GLYPHS_INPUT_PROMPT_MAP_H
 #define UI_INPUT_GLYPHS_INPUT_PROMPT_MAP_H
 
-// Glyph map for input prompts. One row per glyph PER DEVICE — nothing is unified
-// across devices: a keyboard key, an Xbox button and a DualSense button are
-// separate entries with their own id, label and cell. Help text is written per
-// device too, and references glyphs by `id` as an inline token, e.g. {kb_w},
-// {xb_a}, {ps_cross}.
+// Glyph map for input prompts. One row per glyph per device: keyboard/mouse,
+// Xbox (generic), and PlayStation (DualSense) each have their own entries with
+// unique id, label, and atlas cell (e.g. "xb_a", "ps_cross").
 //
 // Each row's cell is a 0-based {col, row} in that device's atlas PNG. All atlases
 // are uniform 64px grids; cells are addressed by raw grid position (any glyph in
@@ -22,8 +20,8 @@ enum GlyphDevice {
 };
 
 struct InputGlyph {
-    const char* id; // inline-token id used in help text (unique)
-    const char* label; // human label shown in the dev catalog
+    const char* id; // unique glyph id (e.g. "xb_a", "ps_cross")
+    const char* label; // human-readable glyph label
     GlyphDevice dev; // which atlas this glyph lives in
     int col; // atlas cell column (0-based)
     int row; // atlas cell row (0-based, counted from the bottom)
