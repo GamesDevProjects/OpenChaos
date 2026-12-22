@@ -111,7 +111,7 @@ Both sub-views live in `new_game/src/settings/settings_ui.cpp` and are shared be
   - **Capture safety:** `SETTINGS_is_capturing_input()` suppresses `gamemenu.cpp`'s Pause-cancel interception and `settings_ui.cpp`'s confirm pre-consume while waiting for a key or mouse button, and drains held inputs on bind or `Esc` cancel so nothing leaks into the menu or gameplay.
 - **`Settings → Game → About...`:**
   - Displays `ABOUT`, `OpenChaos v<OPENCHAOS_VERSION>`, and a short project intro routed through `LOC_own()`.
-  - Lists 3 selectable project links (**GitHub** `github.com/GamesDevProjects`, **Boosty** `boosty.to/gamesdev`, **YouTube** `youtube.com/@ggamesdev`) followed by a `"Based on:"` attribution section with 2 selectable source repository links (**OpenChaos (UltimaBeaR)** `github.com/UltimaBeaR/OpenChaos` and **Original Source (Mike Diskett)** `github.com/dizzy2003/MuckyFoot-UrbanChaos`).
+  - Lists 3 selectable project links (**GitHub** `github.com/GamesDevProjects`, **Boosty** `boosty.to/gamesdev`, **YouTube** `youtube.com/@basovav`) followed by a `"Based on:"` attribution section with 2 selectable source repository links (**OpenChaos (UltimaBeaR)** `github.com/UltimaBeaR/OpenChaos` and **Original Source (Mike Diskett)** `github.com/dizzy2003/MuckyFoot-UrbanChaos`).
   - Pressing Confirm on any row opens the URL in the system browser via `sdl3_open_url()` (`SDL_OpenURL()`).
 
 ## JSON persistence (`OpenChaos.config.json`)

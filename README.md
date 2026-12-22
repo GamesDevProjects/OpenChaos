@@ -8,7 +8,7 @@
 
 > I'm **@!!ex**, 20 years in game development. Right now I restore and modernize classic games. This is one of those projects.
 >
-> Follow the work, contribute, or support the project: [YouTube](https://www.youtube.com/@ggamesdev) · [Boosty](https://boosty.to/gamesdev) · [All projects on GitHub](https://github.com/GamesDevProjects)
+> Follow the work, contribute, or support the project: [YouTube](https://www.youtube.com/@basovav) · [Boosty](https://boosty.to/gamesdev) · [All projects on GitHub](https://github.com/GamesDevProjects)
 
 Unofficial modernization of Urban Chaos (1999, Mucky Foot Productions), forked from [UltimaBeaR/OpenChaos](https://github.com/UltimaBeaR/OpenChaos) (v1.0.2 base) on top of the [original MIT source release](https://github.com/dizzy2003/MuckyFoot-UrbanChaos).
 
@@ -62,7 +62,7 @@ Everything from upstream OpenChaos 1.0.2 is included (64-bit OpenGL renderer, un
 - **Full Modding Suite (Darcis Shield):** [SirSwish/Darcis-Shield](https://github.com/SirSwish/Darcis-Shield) — full-featured Urban Chaos editor suite (Storyboard `.sty`, Map `.iam`/`.map`, Mission `.ucm`, Light `.lgt`, Style `World0..255`, PRM `.prm`). Much more powerful than our block editor, though noticeably more complex to learn; campaigns built with it drop straight into `mission/<pack_id>/`
 - **Interactive Mission Maps (all 33 campaign missions):** [get-aide.org/public/urban-chaos-maps](https://get-aide.org/public/urban-chaos-maps/) (characters, dialogue lines, weapons, vehicles, hidden badges, and briefings)
 - **Russian Localization Mod (full translation + 1500+ voiced lines):** [GamesDevProjects/UrbanChaos-Russian](https://github.com/GamesDevProjects/UrbanChaos-Russian)
-- **YouTube:** [youtube.com/@ggamesdev](https://www.youtube.com/@ggamesdev)
+- **YouTube:** [youtube.com/@basovav](https://www.youtube.com/@basovav)
 - **Boosty:** [boosty.to/gamesdev](https://boosty.to/gamesdev) (all code and game builds are free for everyone; no paid early access)
 
 ## Reference documentation

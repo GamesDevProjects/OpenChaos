@@ -364,7 +364,7 @@ struct AboutLinkEntry {
 constexpr AboutLinkEntry k_about_links[ABOUT_TOTAL_LINK_COUNT] = {
     { "github.com/GamesDevProjects", "https://github.com/GamesDevProjects" },
     { "boosty.to/gamesdev", "https://boosty.to/gamesdev" },
-    { "youtube.com/@ggamesdev", "https://www.youtube.com/@ggamesdev" },
+    { "youtube.com/@basovav", "https://www.youtube.com/@basovav" },
     { "github.com/UltimaBeaR/OpenChaos", "https://github.com/UltimaBeaR/OpenChaos" },
     { "github.com/dizzy2003/MuckyFoot-UrbanChaos", "https://github.com/dizzy2003/MuckyFoot-UrbanChaos" },
 };

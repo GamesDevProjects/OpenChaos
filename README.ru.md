@@ -8,7 +8,7 @@
 
 > Я **@!!ex**, 20 лет в геймдеве. Сейчас занимаюсь восстановлением старых игр. Перед вами один из таких проектов.
 >
-> Если интересно помочь, следить за работой или поддержать: [YouTube](https://www.youtube.com/@ggamesdev) · [VK](https://vk.com/gamesdev_ab) · [Boosty](https://boosty.to/gamesdev) · [Все проекты на GitHub](https://github.com/GamesDevProjects)
+> Если интересно помочь, следить за работой или поддержать: [YouTube](https://www.youtube.com/@basovav) · [VK](https://vk.com/gamesdev_ab) · [Boosty](https://boosty.to/gamesdev) · [Все проекты на GitHub](https://github.com/GamesDevProjects)
 
 Неофициальная модернизация Urban Chaos (1999, Mucky Foot Productions). Это форк проекта [UltimaBeaR/OpenChaos](https://github.com/UltimaBeaR/OpenChaos) (на базе версии 1.0.2), построенный поверх [открытых исходников оригинала](https://github.com/dizzy2003/MuckyFoot-UrbanChaos).
 
@@ -62,7 +62,7 @@ OpenChaos.exe --extra-mission hidden_missions:jung3
 - **Полноценный редактор (Darcis Shield):** [SirSwish/Darcis-Shield](https://github.com/SirSwish/Darcis-Shield) — полноценный набор редакторов для Urban Chaos (Storyboard `.sty`, Map `.iam`/`.map`, Mission `.ucm`, Light `.lgt`, Style `World0..255`, PRM `.prm`). Гораздо более мощный инструмент, но при этом и заметно более сложный в обращении; созданные в нём кампании теперь запускаются напрямую из `mission/<pack_id>/`
 - **Интерактивные карты всех 33 миссий кампании:** [get-aide.org/public/urban-chaos-maps](https://get-aide.org/public/urban-chaos-maps/) (персонажи, реплики, оружие, машины, спрятанные значки и брифинги)
 - **Русская локализация (полный перевод текста + озвучка 1500+ реплик):** [GamesDevProjects/UrbanChaos-Russian](https://github.com/GamesDevProjects/UrbanChaos-Russian) (версия 18+ без цензуры доступна на Boosty)
-- **YouTube:** [youtube.com/@ggamesdev](https://www.youtube.com/@ggamesdev)
+- **YouTube:** [youtube.com/@basovav](https://www.youtube.com/@basovav)
 - **VK:** [vk.com/gamesdev_ab](https://vk.com/gamesdev_ab)
 - **Boosty:** [boosty.to/gamesdev](https://boosty.to/gamesdev) (весь код и сборки бесплатны для всех, без платного раннего доступа)
 

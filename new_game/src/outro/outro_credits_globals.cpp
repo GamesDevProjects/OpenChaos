@@ -376,7 +376,7 @@ CBYTE* CREDITS_openchaos[] = {
     NULL,
     "~BGamesDevProjects Fork",
     "\tgithub.com/GamesDevProjects/OpenChaos",
-    "\tyoutube.com/@ggamesdev",
+    "\tyoutube.com/@basovav",
     "\tboosty.to/gamesdev",
     "~I\tLevel editor",
     "\tgithub.com/GamesDevProjects/OpenChaos-BlockEditor",
