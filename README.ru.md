@@ -3,7 +3,7 @@
 # OpenChaos (форк GamesDevProjects)
 
 <div align="center">
-  <img src="./openchaos_logo_animated.gif" alt="OpenChaos - Urban Chaos Modernization">
+  <img src="./docs/assets/header_ru.png" alt="GamesDev: Проект по восстановлению игр - Urban Chaos">
 </div>
 
 > Я **@!!ex**, 20 лет в геймдеве. Сейчас занимаюсь восстановлением старых игр. Перед вами один из таких проектов.
