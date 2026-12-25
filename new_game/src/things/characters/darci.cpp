@@ -610,18 +610,28 @@ void change_velocity_to_slow(Thing* p_thing, SWORD velocity)
 
     velocity = (velocity * 3) >> 2;
 
+    // Retail PC ran at ~30 FPS (config.ini max_frame_rate=30) with
+    // TICK_RATIO-scaled displacement (~170/256), while this helper stepped
+    // Velocity by 1 per tick unscaled. At OpenChaos's locked 20 Hz
+    // (TICK_RATIO=256), a flat 1/tick stretches sliding
+    // (SUB_STATE_RUNNING_SKID_STOP) by ~50% (~603 vs ~400 velocity-ticks) and
+    // slows side-roll deceleration (SUB_STATE_FLIPING). Alternating step 1/2
+    // via (GAME_TURN & 1) restores the retail 30 Hz cadence (~1.5/tick) for
+    // both Modern and Classic schemes.
+    const SLONG step = (GAME_TURN & 1) ? 2 : 1;
+
     dv = velocity - p_thing->Velocity;
     if (dv < 0) {
-        if (dv > -2)
+        if (dv > -step)
             p_thing->Velocity = velocity;
         else
-            p_thing->Velocity -= 1;
+            p_thing->Velocity -= step;
 
     } else if (dv > 0) {
-        if (dv < 2)
+        if (dv < step)
             p_thing->Velocity = velocity;
         else
-            p_thing->Velocity += 1;
+            p_thing->Velocity += step;
     }
 }
 

@@ -5,6 +5,7 @@
 #include "camera/camera_mode.h" // get_active_camera_mode, keep_for_rubberness
 #include "camera/fc.h"
 #include "camera/fc_globals.h"
+#include "keybinds/keybinds.h" // KEYBINDS_is_classic_kbm_active
 #include "engine/core/fixed_math.h" // MUL64
 #include "engine/core/macros.h" // QDIST2, QDIST3, WITHIN
 #include "engine/core/math.h" // SIN / COS
@@ -933,6 +934,22 @@ static bool vc_process_one(VC_State& vc, const VC_FocusPoint& focus,
         } else {
             vc.y = focus.y + (SLONG)((std::int64_t)dy * d_new_y / d_now);
         }
+
+        // Prevent the camera from sitting inside the character's neck/head
+        // (focus.y is chest+lift ~= 0xc000 while a standing person is ~0x10000)
+        // when backing flat against a wall at a low pitch angle. Lift just
+        // above head height if ceiling geometry permits.
+        if (focus_thing && focus_thing->Class == CLASS_PERSON && !incar_vehicle) {
+            const SLONG min_head_y = focus_thing->WorldPos.Y + 0x10800;
+            if (vc.y < min_head_y) {
+                const bool ceiling_blocked = (ware != 0)
+                    ? (WARE_inside(ware, vc.x >> 8, min_head_y >> 8, vc.z >> 8) != 0)
+                    : (MAV_inside(vc.x >> 8, min_head_y >> 8, vc.z >> 8) != 0);
+                if (!ceiling_blocked) {
+                    vc.y = min_head_y;
+                }
+            }
+        }
     } else {
         // Scale XZ by d_new_xz/d_now, Y by d_new_y/d_now (a higher
         // ratio because the Y buffer is smaller). 64-bit intermediate
@@ -970,7 +987,11 @@ void VC_process(void)
         // Cutscenes own their framing through EWAY/PLAYCUTS — leave vc as
         // identity copy and force OFF, so that on return to gameplay the
         // first tick is treated as a fresh start.
-        if (EWAY_cam_active || PLAYCUTS_playing || fc->focus == NULL) {
+        // Classic 1999 KBM also bypasses the spring-arm pull-in: FC_process
+        // runs the authentic 1999 8-step MAV/WARE wall-push + FC_force_camera_behind
+        // LOS/toonear directly, so the camera glides sideways along walls
+        // instead of collapsing straight onto the character's head.
+        if (EWAY_cam_active || PLAYCUTS_playing || fc->focus == NULL || KEYBINDS_is_classic_kbm_active()) {
             s.mode = VC_SM_OFF;
             continue;
         }

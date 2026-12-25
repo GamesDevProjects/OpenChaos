@@ -2451,6 +2451,117 @@ void process_analogue_movement(Thing* p_thing, SLONG input)
 // Also animates lean (Roll) for visual effect when turning at speed.
 SLONG player_turn_left_right(Thing* p_thing, SLONG input)
 {
+    // Authentic retail 1999 PC turning (verified against GOG fallen.exe @ 0x432ed0).
+    // The 2017 MuckyFoot open-source snapshot switched this function to its post-PC
+    // Dreamcast rewrite (#if 1: 70 - Velocity + unreset wLastTurn), which slows
+    // sprint turning nearly 3x (18 vs ~52) and drops the body-lean Roll inertia.
+    // Keep Modern KBM and Gamepad on the existing path below.
+    if (KEYBINDS_is_classic_kbm_active()) {
+        static SLONG s_da = 16;
+        SLONG da = 94;
+
+        if ((input & INPUT_MASK_LEFT) || (input & INPUT_MASK_RIGHT)) {
+            da = s_da;
+            if (s_da < 80) {
+                s_da += 11;
+            }
+        } else {
+            s_da = 16;
+        }
+
+        if (p_thing->State == STATE_JUMPING) {
+            da = 12;
+        }
+
+        if (p_thing->SubState == SUB_STATE_RUNNING_HIT_WALL) {
+            return 1;
+        }
+
+        if (p_thing->Genus.Person->Action == ACTION_SIDE_STEP) {
+            return 1;
+        }
+
+        if (input & INPUT_MASK_LEFT) {
+            if (p_thing->SubState == SUB_STATE_SIDLE) {
+                set_person_step_right(p_thing);
+                return 1;
+            }
+            if (p_thing->State != STATE_SEARCH) {
+                if (p_thing->SubState == SUB_STATE_RUNNING) {
+                    da = 14 + (abs(p_thing->Draw.Tweened->Roll) >> 1);
+                }
+
+                da = (da * TICK_RATIO) >> TICK_SHIFT;
+
+                if (p_thing->SubState == SUB_STATE_CRAWLING || p_thing->SubState == SUB_STATE_RUNNING_SKID_STOP) {
+                    da >>= 1;
+                }
+
+                p_thing->Draw.Tweened->Angle = (p_thing->Draw.Tweened->Angle + da) & 2047;
+
+                if (p_thing->Velocity > 10 && p_thing->SubState == SUB_STATE_RUNNING) {
+                    p_thing->Draw.Tweened->DRoll = (p_thing->Velocity - 9) >> 1;
+                }
+
+                if (p_thing->State == STATE_IDLE && !is_person_crouching(p_thing)) {
+                    p_thing->Draw.Tweened->DRoll = -1;
+                    if (p_thing->Genus.Person->AnimType != ANIM_TYPE_ROPER) {
+                        if (p_thing->Draw.Tweened->CurrentAnim != ANIM_ROTATE_L) {
+                            set_anim(p_thing, ANIM_ROTATE_L);
+                            p_thing->Genus.Person->pcom_ai_counter = 0;
+                        } else {
+                            p_thing->Genus.Person->pcom_ai_counter += da;
+                            if (p_thing->Genus.Person->pcom_ai_counter > TURN_TIMER) {
+                                p_thing->Draw.Tweened->DRoll = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (input & INPUT_MASK_RIGHT) {
+            if (p_thing->SubState == SUB_STATE_SIDLE) {
+                set_person_step_left(p_thing);
+                return 1;
+            }
+            if (p_thing->State != STATE_SEARCH) {
+                if (p_thing->SubState == SUB_STATE_RUNNING) {
+                    da = 14 + (abs(p_thing->Draw.Tweened->Roll) >> 1);
+                }
+
+                da = (da * TICK_RATIO) >> TICK_SHIFT;
+
+                if (p_thing->SubState == SUB_STATE_CRAWLING || p_thing->SubState == SUB_STATE_RUNNING_SKID_STOP) {
+                    da >>= 1;
+                }
+
+                p_thing->Draw.Tweened->Angle = (p_thing->Draw.Tweened->Angle - da) & 2047;
+
+                if (p_thing->Velocity > 10 && p_thing->SubState == SUB_STATE_RUNNING) {
+                    p_thing->Draw.Tweened->DRoll = -((p_thing->Velocity - 9) >> 1);
+                }
+
+                if (p_thing->State == STATE_IDLE && !is_person_crouching(p_thing)) {
+                    p_thing->Draw.Tweened->DRoll = 1;
+                    if (p_thing->Genus.Person->AnimType != ANIM_TYPE_ROPER) {
+                        if (p_thing->Draw.Tweened->CurrentAnim != ANIM_ROTATE_R) {
+                            set_anim(p_thing, ANIM_ROTATE_R);
+                            p_thing->Genus.Person->pcom_ai_counter = 0;
+                        } else {
+                            p_thing->Genus.Person->pcom_ai_counter += da;
+                            if (p_thing->Genus.Person->pcom_ai_counter > TURN_TIMER) {
+                                p_thing->Draw.Tweened->DRoll = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            p_thing->Genus.Person->pcom_ai_counter = 0;
+        }
+
+        return 0;
+    }
+
     if (p_thing->SubState == SUB_STATE_RUNNING_HIT_WALL) {
         return (1);
     }
@@ -2490,12 +2601,12 @@ SLONG player_turn_left_right(Thing* p_thing, SLONG input)
     }
 
     SWORD wJoyX = input_virtual_axis(input, ACT_FOOT_MOVE_X_VAXIS);
+    static SWORD wLastTurn = 0;
     SWORD wTurn;
     if ((input & INPUT_MASK_LEFT) || (input & INPUT_MASK_RIGHT)) {
         // Keyboard detection: if the analog bits (18-31) are all zero while a direction bit is set,
         // input is from keyboard, so use cumulative turning.
         if ((input & 0xfffc0000) == 0) {
-            static SWORD wLastTurn = 0;
             if (input & INPUT_MASK_LEFT) {
                 if (wLastTurn > 0) {
                     wLastTurn = 0;
@@ -2519,9 +2630,11 @@ SLONG player_turn_left_right(Thing* p_thing, SLONG input)
 
             SATURATE(wTurn, -wMaxTurn, +wMaxTurn);
         } else {
+            wLastTurn = 0;
             wTurn = (wJoyX * wMaxTurn) >> 7;
         }
     } else {
+        wLastTurn = 0;
         wTurn = 0;
     }
 

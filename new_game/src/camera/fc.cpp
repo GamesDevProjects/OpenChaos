@@ -1,7 +1,12 @@
 // Camera and player control logic.
 #include "engine/platform/uc_common.h"
+#include "ai/mav.h" // MAV_inside, MAV_get_caps, MAV_height_los_slow, MAVHEIGHT
+#include "ai/mav_globals.h" // MAV_height_los_fail_x/y/z
 #include "engine/core/rng.h"
+#include "engine/physics/collide.h" // there_is_a_los, LOS_FLAG_*
 #include "game/game_types.h"
+#include "keybinds/keybinds.h" // KEYBINDS_is_classic_kbm_active
+#include "map/pap.h" // PAP_calc_map_height_at
 #include "things/characters/anim_ids.h"
 #include "engine/core/fmatrix.h"
 #include "buildings/ware.h"
@@ -375,10 +380,12 @@ void FC_calc_focus(FC_Cam* fc)
             }
 
             if (fc->focus->SubState == SUB_STATE_ENTERING_VEHICLE
-                || fc->focus->SubState == SUB_STATE_EXITING_VEHICLE) {
+                || (!KEYBINDS_is_classic_kbm_active()
+                    && fc->focus->SubState == SUB_STATE_EXITING_VEHICLE)) {
                 // Same framing offset for the exit (reverse) animation as for
                 // entry — the clip (ANIM_ENTER_CAR / ENTER_TAXI) is the same, so
                 // the camera frames the door the same way on the way out.
+                // Classic 1999 KBM keeps this strictly on ENTERING_VEHICLE.
                 if (fc->focus->Draw.Tweened->CurrentAnim == ANIM_ENTER_TAXI) {
                     fc->focus_yaw -= 712;
                     fc->focus_yaw &= 2047;
@@ -614,6 +621,8 @@ void FC_look_at_focus(FC_Cam* fc)
 }
 
 // Immediately snaps want_x/y/z to behind the focus character.
+// In Classic 1999 KBM mode, restores the original MAV_height_los_slow check,
+// +/-100 and +/-200 alternative angle search, and emergency toonear fallback.
 // uc_orig: FC_force_camera_behind (fallen/Source/fc.cpp)
 void FC_force_camera_behind(SLONG cam)
 {
@@ -632,6 +641,60 @@ void FC_force_camera_behind(SLONG cam)
     goy = fc->focus_y + FC_focus_above(fc);
 
     fc->toonear = UC_FALSE;
+
+    if (KEYBINDS_is_classic_kbm_active()) {
+        if (!MAV_height_los_slow(
+                fc->focus_in_warehouse,
+                fc->focus_x >> 8,
+                (fc->focus_y + 0x10000) >> 8,
+                fc->focus_z >> 8,
+                gox >> 8,
+                goy >> 8,
+                goz >> 8)) {
+            SLONG abort_x = MAV_height_los_fail_x << 8;
+            SLONG abort_y = MAV_height_los_fail_y << 8;
+            SLONG abort_z = MAV_height_los_fail_z << 8;
+
+            bool found_place = false;
+            static const SLONG kAltAngles[4] = { +100, -100, +200, -200 };
+            for (SLONG i = 0; i < 4; i++) {
+                SLONG dangle = kAltAngles[i];
+                gox = fc->focus_x + (SIN((fc->focus_yaw + dangle) & 2047) * fc->cam_dist >> 8);
+                goz = fc->focus_z + (COS((fc->focus_yaw + dangle) & 2047) * fc->cam_dist >> 8);
+
+                if (MAV_height_los_slow(
+                        fc->focus_in_warehouse,
+                        fc->focus_x >> 8,
+                        (fc->focus_y + 0x10000) >> 8,
+                        fc->focus_z >> 8,
+                        gox >> 8,
+                        goy >> 8,
+                        goz >> 8)) {
+                    found_place = true;
+                    break;
+                }
+            }
+
+            if (!found_place) {
+                gox = abort_x;
+                goy = abort_y - 0x6000;
+                goz = abort_z;
+
+                SLONG dx = abs(gox - fc->focus_x);
+                SLONG dz = abs(goz - fc->focus_z);
+
+                fc->toonear = UC_TRUE;
+                fc->toonear_dist = QDIST2(dx, dz);
+                fc->toonear_x = fc->want_x;
+                fc->toonear_y = fc->want_y;
+                fc->toonear_z = fc->want_z;
+                fc->toonear_yaw = fc->want_yaw;
+                fc->toonear_pitch = fc->want_pitch;
+                fc->toonear_roll = fc->want_roll;
+                fc->toonear_focus_yaw = fc->focus_yaw;
+            }
+        }
+    }
 
     fc->want_x = gox;
     fc->want_y = goy;
@@ -653,17 +716,84 @@ void FC_setup_initial_camera(SLONG cam)
     dx = -SIN(fc->focus_yaw);
     dz = -COS(fc->focus_yaw);
 
-    fc->x = fc->want_x = fc->focus_x + dx + dx + dx;
-    fc->y = fc->want_y = fc->focus_y + 0xa000;
-    fc->z = fc->want_z = fc->focus_z + dz + dz + dz;
+    if (KEYBINDS_is_classic_kbm_active()
+        && !there_is_a_los(
+            fc->focus_x >> 8,
+            (fc->focus_y + 0xa000) >> 8,
+            fc->focus_z >> 8,
+            (fc->focus_x + dx + dx + dx) >> 8,
+            (fc->focus_y + 0xa000) >> 8,
+            (fc->focus_z + dz + dz + dz) >> 8,
+            LOS_FLAG_IGNORE_SEETHROUGH_FENCE_FLAG)) {
+        FC_force_camera_behind(cam);
+        fc->x = fc->want_x;
+        fc->y = fc->want_y;
+        fc->z = fc->want_z;
+    } else {
+        fc->x = fc->want_x = fc->focus_x + dx + dx + dx;
+        fc->y = fc->want_y = fc->focus_y + 0xa000;
+        fc->z = fc->want_z = fc->focus_z + dz + dz + dz;
+        fc->toonear = UC_FALSE;
+    }
 
     FC_look_at_focus(fc);
 
     fc->yaw = fc->want_yaw;
     fc->pitch = fc->want_pitch;
     fc->roll = fc->want_roll;
+}
 
-    fc->toonear = UC_FALSE;
+// Classic 1999 camera rotation geometry check (Del / PgDn).
+// uc_orig: FC_allowed_to_rotate (fallen/Source/fc.cpp)
+#define FC_ROTATE_DIR_LEFT 0
+#define FC_ROTATE_DIR_RIGHT 1
+#define FC_ROTATE_NEAR (0x40)
+
+static SLONG FC_allowed_to_rotate(FC_Cam* fc, SLONG rotate_dir)
+{
+    SLONG dx = (fc->focus_x - fc->want_x) >> 2;
+    SLONG dz = (fc->focus_z - fc->want_z) >> 2;
+    SLONG mx = 0, my = fc->y >> 8, mz = 0;
+
+    switch (rotate_dir) {
+    case FC_ROTATE_DIR_LEFT:
+        mx = (fc->x - (-dz)) >> 8;
+        mz = (fc->z - (+dx)) >> 8;
+        break;
+    case FC_ROTATE_DIR_RIGHT:
+        mx = (fc->x + (-dz)) >> 8;
+        mz = (fc->z + (+dx)) >> 8;
+        break;
+    default:
+        ASSERT(0);
+        break;
+    }
+
+    for (SLONG i = 0; i < 4; i++) {
+        SLONG ox = 0, oz = 0;
+        switch (i) {
+        case 0: ox = +FC_ROTATE_NEAR; break;
+        case 1: ox = -FC_ROTATE_NEAR; break;
+        case 2: oz = +FC_ROTATE_NEAR; break;
+        case 3: oz = -FC_ROTATE_NEAR; break;
+        }
+
+        SLONG cx = mx + ox;
+        SLONG cy = my;
+        SLONG cz = mz + oz;
+
+        if (fc->focus_in_warehouse) {
+            if (!MAV_inside(cx, cy, cz)) {
+                return UC_FALSE;
+            }
+        } else {
+            if (MAV_inside(cx, cy, cz)) {
+                return UC_FALSE;
+            }
+        }
+    }
+
+    return UC_TRUE;
 }
 
 // uc_orig: FC_rotate_left (fallen/Source/fc.cpp)
@@ -671,7 +801,13 @@ void FC_rotate_left(SLONG cam)
 {
     ASSERT(WITHIN(cam, 0, FC_MAX_CAMS - 1));
 
-    FC_cam[cam].rotate = +0x600;
+    // Retail 1999 PC (fallen.exe @ 0x423ba0): left = -0x600.
+    // Classic KBM also keeps the original wall-block guard.
+    FC_Cam* fc = &FC_cam[cam];
+    if (KEYBINDS_is_classic_kbm_active() && !FC_allowed_to_rotate(fc, FC_ROTATE_DIR_LEFT)) {
+        return;
+    }
+    fc->rotate = -0x600;
 }
 
 // uc_orig: FC_rotate_right (fallen/Source/fc.cpp)
@@ -679,7 +815,13 @@ void FC_rotate_right(SLONG cam)
 {
     ASSERT(WITHIN(cam, 0, FC_MAX_CAMS - 1));
 
-    FC_cam[cam].rotate = -0x600;
+    // Retail 1999 PC (fallen.exe @ 0x423bd0): right = +0x600.
+    // Classic KBM also keeps the original wall-block guard.
+    FC_Cam* fc = &FC_cam[cam];
+    if (KEYBINDS_is_classic_kbm_active() && !FC_allowed_to_rotate(fc, FC_ROTATE_DIR_RIGHT)) {
+        return;
+    }
+    fc->rotate = +0x600;
 }
 
 // Positions the camera just inside the warehouse, in front of the door closest to the player.
@@ -906,6 +1048,7 @@ void FC_process()
     static SLONG s_unzoom_ticks[FC_MAX_CAMS] = {};
 
     const bool cutscene_active = (EWAY_cam_active != 0) || PLAYCUTS_playing;
+    const bool classic_kbm = KEYBINDS_is_classic_kbm_active();
 
     for (cam = 0; cam < FC_MAX_CAMS; cam++) {
         fc = &FC_cam[cam];
@@ -1409,16 +1552,145 @@ void FC_process()
             }
         }
 
+        // Authentic 1999 8-step MAV/WARE wall & fence push (Classic KBM only).
+        // Pushes want_x/y/z away from buildings, fences, warehouse walls, and
+        // roofs so the distance clamp below smoothly slides the camera sideways
+        // along walls instead of collapsing into the character's back.
+        SLONG xforce = 0;
+        SLONG yforce = 0;
+        SLONG zforce = 0;
+        if (classic_kbm && !fc->toonear) {
+            SLONG x = fc->want_x >> 8;
+            SLONG y = (fc->want_y >> 8) + 0x50;
+            SLONG z = fc->want_z >> 8;
+
+            SLONG sdx = (fc->focus_x - fc->want_x) >> 11;
+            SLONG sdy = (fc->focus_y - fc->want_y) >> 11;
+            SLONG sdz = (fc->focus_z - fc->want_z) >> 11;
+
+            if (fc->focus_in_warehouse) {
+                for (SLONG i = 0; i < 8; i++) {
+                    if (!WARE_inside(fc->focus_in_warehouse, x, y, z)) {
+                        if (!(WARE_get_caps(fc->focus_in_warehouse, x >> 8, z >> 8, MAV_DIR_XS) & MAV_CAPS_GOTO)) {
+                            xforce += 0x100 - (x & 0xff);
+                        }
+                        if (!(WARE_get_caps(fc->focus_in_warehouse, x >> 8, z >> 8, MAV_DIR_XL) & MAV_CAPS_GOTO)) {
+                            xforce -= (x & 0xff);
+                        }
+                        if (!(WARE_get_caps(fc->focus_in_warehouse, x >> 8, z >> 8, MAV_DIR_ZS) & MAV_CAPS_GOTO)) {
+                            zforce += 0x100 - (z & 0xff);
+                        }
+                        if (!(WARE_get_caps(fc->focus_in_warehouse, x >> 8, z >> 8, MAV_DIR_ZL) & MAV_CAPS_GOTO)) {
+                            zforce -= (z & 0xff);
+                        }
+
+                        if (i < 4) {
+                            if (WARE_inside(fc->focus_in_warehouse, x, y - 0x100, z)) {
+                                yforce += (y & 0xff);
+                            }
+
+                            SLONG roof = MAVHEIGHT(x >> 8, z >> 8) << 6;
+                            if (y > roof - 0x100) {
+                                yforce -= (y & 0xff);
+                            }
+                        }
+                    }
+
+                    x += sdx;
+                    y += sdy;
+                    z += sdz;
+                }
+            } else {
+                static constexpr UBYTE FC_PUSH_XS = (1 << 0);
+                static constexpr UBYTE FC_PUSH_XL = (1 << 1);
+                static constexpr UBYTE FC_PUSH_ZS = (1 << 2);
+                static constexpr UBYTE FC_PUSH_ZL = (1 << 3);
+
+                for (SLONG i = 0; i < 8; i++) {
+                    if (i < 4) {
+                        if (!MAV_inside(x, y, z)) {
+                            if (MAV_inside(x, y - 0x100, z)) {
+                                yforce += 256 - (y & 0xff);
+                            }
+                        }
+                    }
+
+                    UBYTE push = 0;
+                    if (MAV_inside(x - 0x100, y, z)) { push |= FC_PUSH_XS; }
+                    if (MAV_inside(x + 0x100, y, z)) { push |= FC_PUSH_XL; }
+                    if (MAV_inside(x, y, z - 0x100)) { push |= FC_PUSH_ZS; }
+                    if (MAV_inside(x, y, z + 0x100)) { push |= FC_PUSH_ZL; }
+
+                    if (!MAV_inside(x, y, z)) {
+                        SLONG ground = PAP_calc_map_height_at(x, z);
+                        if (y <= ground + 0x240) {
+                            const SLONG los_flags = LOS_FLAG_IGNORE_PRIMS
+                                | LOS_FLAG_IGNORE_UNDERGROUND_CHECK
+                                | LOS_FLAG_IGNORE_SEETHROUGH_FENCE_FLAG;
+
+                            if (!(push & FC_PUSH_XS)) {
+                                if (abs(PAP_calc_map_height_at(x - 0x100, z) - ground) <= 0x40) {
+                                    if (!(MAV_get_caps(x >> 8, z >> 8, MAV_DIR_XS) & MAV_CAPS_GOTO)) {
+                                        if (!there_is_a_los((x & 0xffffff00) + 128, y, z, (x & 0xffffff00) - 128, ground + 200, z, los_flags)) {
+                                            push |= FC_PUSH_XS;
+                                        }
+                                    }
+                                }
+                            }
+                            if (!(push & FC_PUSH_XL)) {
+                                if (abs(PAP_calc_map_height_at(x + 0x100, z) - ground) <= 0x40) {
+                                    if (!(MAV_get_caps(x >> 8, z >> 8, MAV_DIR_XL) & MAV_CAPS_GOTO)) {
+                                        if (!there_is_a_los((x & 0xffffff00) + 128, y, z, (x & 0xffffff00) + 256 + 128, ground + 200, z, los_flags)) {
+                                            push |= FC_PUSH_XL;
+                                        }
+                                    }
+                                }
+                            }
+                            if (!(push & FC_PUSH_ZS)) {
+                                if (abs(PAP_calc_map_height_at(x, z - 0x100) - ground) <= 0x40) {
+                                    if (!(MAV_get_caps(x >> 8, z >> 8, MAV_DIR_ZS) & MAV_CAPS_GOTO)) {
+                                        if (!there_is_a_los(x, y, (z & 0xffffff00) + 128, x, ground + 200, (z & 0xffffff00) - 128, los_flags)) {
+                                            push |= FC_PUSH_ZS;
+                                        }
+                                    }
+                                }
+                            }
+                            if (!(push & FC_PUSH_ZL)) {
+                                if (abs(PAP_calc_map_height_at(x, z + 0x100) - ground) <= 0x40) {
+                                    if (!(MAV_get_caps(x >> 8, z >> 8, MAV_DIR_ZL) & MAV_CAPS_GOTO)) {
+                                        if (!there_is_a_los(x, y, (z & 0xffffff00) + 128, x, ground + 200, (z & 0xffffff00) + 256 + 128, los_flags)) {
+                                            push |= FC_PUSH_ZL;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (push & FC_PUSH_XS) { xforce += 0x100 - (x & 0xff); }
+                    if (push & FC_PUSH_XL) { xforce -= (x & 0xff); }
+                    if (push & FC_PUSH_ZS) { zforce += 0x100 - (z & 0xff); }
+                    if (push & FC_PUSH_ZL) { zforce -= (z & 0xff); }
+
+                    x += sdx;
+                    y += sdy;
+                    z += sdz;
+                }
+            }
+
+            fc->want_x += xforce << 4;
+            fc->want_y += yforce << 4;
+            fc->want_z += zforce << 4;
+        }
+
         // OpenChaos: in fight mode the original never gets behind the
         // player. We re-enable it as a one-shot smooth swing whenever
         // the HUD's selected target changes (fight start, manual switch
         // with circle, or the old target dying and auto-reselecting) --
         // but ONLY while actually in fight stance, never on losing the
         // target (-> none), and not within the manual-rotation lockout.
-        // A focus swap just resyncs (no swing). Re-triggering mid-swing
-        // simply re-arms the window so it keeps smoothing to the new
-        // behind. Manual camera input still interrupts via `nobehind`.
-        {
+        // Classic 1999 KBM skips this and keeps the original static fight cam.
+        if (!classic_kbm) {
             UWORD cur_t = (fc->focus->Class == CLASS_PERSON)
                 ? fc->focus->Genus.Person->Target
                 : 0;
@@ -1515,13 +1787,13 @@ void FC_process()
                     // distance clamp and focus-side smoothing all still run.
                     fc->want_x += focus_dx - plat_focus_dx;
                     fc->want_z += focus_dz - plat_focus_dz;
-                } else {
+                } else if (!classic_kbm) {
                     // AUTO: excess-speed tracking. Below cap the
                     // contribution is 0 (original walk/run feel kept,
                     // get-behind decides where the camera ends up);
                     // above cap the excess is absorbed so manual orbit
                     // can fight only `cap`-per-tick drag instead of full
-                    // vehicle speed.
+                    // vehicle speed. Classic 1999 KBM skips this.
                     SLONG track_dx = 0;
                     SLONG track_dz = 0;
                     if (focus_dx > VC_FOCUS_SPEED_CAP)
@@ -1566,6 +1838,7 @@ void FC_process()
         // so a mouse orbit done right before entry can't block the lock. Auto-
         // released when SubState leaves ENTERING_VEHICLE (anim end).
         const bool entering_vehicle_scene = CAR_ENTER_EXIT_CAM_LOCK
+            && !classic_kbm
             && fc->focus
             && fc->focus->Class == CLASS_PERSON
             && (fc->focus->SubState == SUB_STATE_ENTERING_VEHICLE
@@ -1600,11 +1873,9 @@ void FC_process()
             } else if (!entering_vehicle_scene
                 && fc->focus->Class == CLASS_PERSON
                 && fc->focus->Genus.Person->Mode == PERSON_MODE_FIGHT
-                && (SLONG)GAME_TURN >= fc->fight_behind_until) {
+                && (classic_kbm || (SLONG)GAME_TURN >= fc->fight_behind_until)) {
                 // Don't get behind fighting people -- except briefly
-                // after a target change (while GAME_TURN is still below
-                // fight_behind_until, the else-branch runs the normal
-                // smooth get-behind for one swing).
+                // after a target change in Modern/Gamepad mode.
             } else {
                 // Get-behind: gently push camera to behind Darci.
                 behind_x = fc->focus_x + (SIN(fc->focus_yaw) * ((fc->cam_dist * offset_dist) >> 8) >> 8);
@@ -1616,7 +1887,7 @@ void FC_process()
                 if (fc->focus->SubState == SUB_STATE_ENTERING_VEHICLE) {
                     fc->want_x += dx >> 3;
                     fc->want_z += dz >> 3;
-                } else if (fc->focus->SubState == SUB_STATE_EXITING_VEHICLE) {
+                } else if (!classic_kbm && fc->focus->SubState == SUB_STATE_EXITING_VEHICLE) {
                     // Exit starts climbing out immediately (no door-open pause
                     // at the start like entry), so push the camera behind a bit
                     // faster — it has to be behind before Darci emerges through
@@ -1628,8 +1899,18 @@ void FC_process()
                     fc->want_z += dz >> 5;
                 }
 
-                fc->want_x += dx >> 3;
-                fc->want_z += dz >> 3;
+                if (classic_kbm && (xforce || zforce)) {
+                    // Authentic 1999 wall-reactive get-behind: weaker pull while
+                    // touching walls so wall-push + FC_DIST_MIN smoothly steer
+                    // the camera sideways along the wall.
+                    fc->want_x += dx >> 6;
+                    fc->want_z += dz >> 6;
+                    fc->want_x += dx >> 5;
+                    fc->want_z += dz >> 5;
+                } else {
+                    fc->want_x += dx >> 3;
+                    fc->want_z += dz >> 3;
+                }
 
                 if (person_has_gun_out(fc->focus) && !(fc->focus->Genus.Person->Flags & (FLAG_PERSON_DRIVING | FLAG_PERSON_BIKING))) {
                     fc->want_x += dx >> 4;
@@ -1680,7 +1961,7 @@ void FC_process()
             // pass through the input block this tick (input block runs
             // on a different path but the held-stick semantics are the
             // same — convergence would still fight it).
-            if (!manual_y_input_this_tick && input_gamepad_connected()) {
+            if (!classic_kbm && !manual_y_input_this_tick && input_gamepad_connected()) {
                 SLONG sy = input_stick_y_axis(ACT_FOOT_CAMERA_LOOK_GAXIS) - 32768;
                 if (abs(sy) > 8000)
                     manual_y_input_this_tick = true;
@@ -1715,7 +1996,11 @@ void FC_process()
                 // ~1 second per the >>3 cap rate. Drift's per-tick cap
                 // is intentionally NOT scaled by rubberness — translation
                 // is always smoothed.
-                fc->want_y += focus_y_delta;
+                // Classic 1999 KBM omits the 1:1 vertical snap and uses the
+                // original smooth clamped dy>>3 convergence only.
+                if (!classic_kbm) {
+                    fc->want_y += focus_y_delta;
+                }
 
                 SLONG goto_y = fc->focus_y + FC_focus_above(fc) + offset_height;
 
